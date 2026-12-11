@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-$cfg['blowfish_secret'] = getenv('PMA_BLOWFISH_SECRET') ?: 'hermes_pma_default_secret_32byte';
+$cfg['blowfish_secret'] = getenv('PMA_BLOWFISH_SECRET') ?: bin2hex(random_bytes(16));
 
 $i = 1;
 $cfg['Servers'][$i]['host'] = getenv('MARIADB_HOST') ?: 'mariadb';

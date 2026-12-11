@@ -14,17 +14,14 @@ services:
       - hermes-network
     env_file:
       - docker/common.env
+      - docker/secrets.env
     environment:
-      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-hermes_root_pass}
-      MARIADB_DATABASE: ${MARIADB_DATABASE:-hermes_staging}
-      MARIADB_USER: ${MARIADB_USER:-hermes_user}
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-hermes_pass}
       TZ: ${TZ:-America/Sao_Paulo}
     volumes:
       - mariadb_data_vol:/var/lib/mysql
       - ./src/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized || mariadb-admin ping -h localhost -u$${MARIADB_USER:-hermes_user} -p$${MARIADB_PASSWORD:-hermes_pass} --silent"]
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized || mariadb-admin ping -h localhost -u$${MARIADB_USER:-hermes_user} -p$${MARIADB_PASSWORD} --silent"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -51,6 +48,7 @@ services:
       - hermes-network
     env_file:
       - docker/common.env
+      - docker/secrets.env
     command: ["python3", "-u", "/src/staging/init_db.py"]
 
   staging:
@@ -80,11 +78,8 @@ services:
       - "${PMA_PORT:-8085}:8080"
     env_file:
       - docker/common.env
+      - docker/secrets.env
     environment:
-      MARIADB_HOST: ${MARIADB_HOST:-mariadb}
-      MARIADB_DATABASE: ${MARIADB_DATABASE:-hermes_staging}
-      MARIADB_USER: ${MARIADB_USER:-hermes_user}
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-hermes_pass}
       PMA_ENABLE: ${PMA_ENABLE:-true}
       PMA_AUTOLOGIN: ${PMA_AUTOLOGIN:-false}
 
@@ -109,6 +104,7 @@ services:
       - ./test_audios:/test_audios
     env_file:
       - docker/common.env
+      - docker/secrets.env
     command: >
       sh -c "
         python3 -u /src/test_quick.py > /test_audios/asr_test.latest.log 2>&1 && 
@@ -147,6 +143,7 @@ services:
       - FASTAPI_MODE=${FASTAPI_MODE:-run}
     env_file:
       - docker/common.env
+      - docker/secrets.env
 
   hermes-ner:
     image: backend-hermes-ner:${IMAGE_TAG:-latest}
@@ -179,6 +176,7 @@ services:
       - ./.env:/.env
     env_file:
       - docker/common.env
+      - docker/secrets.env
 
   hermes-asr:
     image: backend-hermes-asr:${IMAGE_TAG:-latest}
@@ -209,6 +207,7 @@ services:
       - ./.env:/.env
     env_file:
       - docker/common.env
+      - docker/secrets.env
 
   hermes-interpretation:
     image: backend-hermes-interpretation:${IMAGE_TAG:-latest}
@@ -241,6 +240,7 @@ services:
       - ./.env:/.env
     env_file:
       - docker/common.env
+      - docker/secrets.env
 
 volumes:
   hf_cache_vol:

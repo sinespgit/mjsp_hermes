@@ -25,7 +25,7 @@ def _get_db_config() -> dict:
         "host": os.environ.get("MARIADB_HOST", "mariadb"),
         "port": int(os.environ.get("MARIADB_PORT", "3306")),
         "user": os.environ.get("MARIADB_USER", "hermes_user"),
-        "password": os.environ.get("MARIADB_PASSWORD", "UQsCQBNVJRFyuDvCJuNDrP6f_fAwJlO-wja6UjozNe4"),
+        "password": os.environ.get("MARIADB_PASSWORD", ""),
         "database": os.environ.get("MARIADB_DATABASE", "hermes"),
         "charset": "utf8mb4",
         "connect_timeout": 5,

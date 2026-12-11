@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 .fuse_hidden*
 *TODO_safety.md
+docker/secrets.env
 sqlite.db
 *.parquet
 results/sentence_encoding_cache.duckdb
