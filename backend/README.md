@@ -81,7 +81,7 @@ DB_PORT=3306
 
 ```
 
-O arquivo [docker/common.env](./docker/common.env) já é carregado pelos containers e define variáveis internas da aplicação, como caminho do banco SQLite e cache de modelos.
+O arquivo [docker/common.env](./docker/common.env) já é carregado pelos containers e define variáveis públicas internas da aplicação (host/porta do MariaDB, cache de modelos e diretório de áudios). Já as credenciais sensíveis (`HERMES_API_KEY`, `MARIADB_PASSWORD`, `MARIADB_ROOT_PASSWORD`, `PMA_BLOWFISH_SECRET`) devem ser configuradas em `docker/secrets.env` (ignorado pelo Git) copiando o modelo [docker/secrets.env.example](./docker/secrets.env.example).
 
 ### 2. Escolha do preset de execução
 
