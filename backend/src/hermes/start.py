@@ -1,26 +1,19 @@
+import atexit
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 import os
+import sys
+from time import time
 
-env_vals = {
-    rawline.split("=")[0]: rawline.split("=")[1].rstrip("\n")
-    for rawline in open(".env", "r").read().split("\n")
-    if "=" in rawline
-}
-for k, v in env_vals.items():
-    os.environ[k] = v
-
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
-
-from fastapi import Security, HTTPException, Depends
+from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security.api_key import APIKeyHeader
 from starlette import status
 
-from contextlib import asynccontextmanager
-import sqlite3 as sqlite
+import db
 
 from rendering import render_main_log_html2 as render_main_log_html3
 from monitors.clusters_monitor import start_clusters_monitor
-from monitors.asterisk_monitor_dependent import start_asterisk_monitor
 
 from routers import (
     get_endpoints,
@@ -35,25 +28,33 @@ HERMES_API_KEY = os.environ.get("HERMES_API_KEY")
 
 
 async def get_api_key(api_key_header: str = Security(api_key_header)):
-    if api_key_header == HERMES_API_KEY:
+    if api_key_header and api_key_header == HERMES_API_KEY:
         return api_key_header
     else:
+        key_val = api_key_header or ""
+        key_start = key_val[:5]
+        key_end = key_val[-5:]
+        print(
+            f"Tentativa de acesso não autorizado: {key_start}...{key_end}",
+            file=sys.stderr,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado."
         )
 
 
-# Start variables that should exist for all workers
-try:
-    print("Connecting to DB", os.environ["SQLITE_DB_PATH"])
-    sqlite_conn = sqlite.connect(os.environ["SQLITE_DB_PATH"])
-    sqlite_conn.close()
-    print("DB Pre Initialization success!")
-except Exception as err:
-    print("Exception before startup")
-    print(err)
-    print(err.with_traceback())
-    quit(1)
+# Pré-validação de conectividade ao MariaDB antes de iniciar a aplicação
+if os.environ["HERMES_API_KEY"] != "dummy_key":
+    try:
+        with db.get_db_connection() as _pre_conn:
+            with _pre_conn.cursor() as _cur:
+                _cur.execute("SELECT 1")
+                _cur.fetchone()
+        print("DB Pre Initialization success (MariaDB)!")
+    except Exception as err:
+        print("Exception before startup", file=sys.stderr)
+        print(err, file=sys.stderr)
+        sys.exit(1)
 
 
 def parse_triton_hosts():
@@ -61,7 +62,6 @@ def parse_triton_hosts():
     vllm_hosts = []
     flask_hosts = []
     for key, value in os.environ.items():
-        print(key, value)
         if "TRITON_SERVER_" in key and not ("TIMEOUT_SECS" in key):
             if "_URL_" in key:
                 servertype = key.split("_URL_")[1]
@@ -74,10 +74,6 @@ def parse_triton_hosts():
             inf_type_name = key_parts[0]
             info_name = key_parts[1]
             if info_name == "HOST":
-                port_key = key.replace("HOST", "PORT")
-                '''if port_key in os.environ:
-                    port = os.environ[port_key]
-                else:'''
                 hostname = value
                 vllm_hosts.append(
                     {
@@ -100,32 +96,53 @@ def parse_triton_hosts():
     return triton_hosts, vllm_hosts, flask_hosts
 
 
+def _stop_monitor_process(proc, sig, name: str, timeout: float = 5.0):
+    if sig is not None:
+        try:
+            sig.value = 1
+        except Exception as err:
+            print(f"Error setting stop signal for {name}: {err}", file=sys.stderr)
+    if proc is not None:
+        try:
+            if proc.is_alive():
+                print(f"Stopping {name}...")
+                proc.join(timeout=timeout)
+            if proc.is_alive():
+                print(
+                    f"{name} did not exit within {timeout}s, terminating...",
+                    file=sys.stderr,
+                )
+                proc.terminate()
+                proc.join(timeout=2.0)
+            if proc.is_alive():
+                print(
+                    f"{name} still alive after terminate, killing...",
+                    file=sys.stderr,
+                )
+                proc.kill()
+                proc.join(timeout=1.0)
+        except Exception as err:
+            print(f"Error stopping {name}: {err}", file=sys.stderr)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # INICIO DO SERVIDOR
+    triton_monitor = None
+    triton_monitor_process = None
+    triton_stop_signal = None
+
+    def _cleanup_all_monitors():
+        _stop_monitor_process(
+            triton_monitor_process, triton_stop_signal, "Clusters Monitor"
+        )
+
+    atexit.register(_cleanup_all_monitors)
+
     try:
-        sqlite_conn = sqlite.connect(os.environ["SQLITE_DB_PATH"])
-        cursor = sqlite_conn.cursor()
-        cursor.executescript(open("/init.sql", "r").read())
-        cursor.close()
-        sqlite_conn.commit()
-        sqlite_conn.close()
-        # start_ner_database(sqlite_conn)
-        print("DB Initialization success!")
-
-        # Emptyes the metrics reading table "metrics" in DB
-        sqlite_conn = sqlite.connect(os.environ["SQLITE_DB_PATH"])
-        cursor = sqlite_conn.cursor()
-        cursor.execute("DELETE FROM metrics")
-        cursor.close()
-        sqlite_conn.commit()
-        sqlite_conn.close()
+        with db.db_transaction() as db_conn:
+            with db_conn.cursor() as cursor:
+                cursor.execute("TRUNCATE TABLE metrics")
         print("Metrics table cleared!")
-
-        use_asterisk = os.environ.get("USE_ASTERISK", "FALSE") == "TRUE"
-        if use_asterisk:
-            print("Starting Asterisk Monitor")
-            monitor, monitor_process, stop_signal = start_asterisk_monitor()
 
         print("Starting Clusters Monitor")
         triton_hosts, vllm_hosts, flask_hosts = parse_triton_hosts()
@@ -141,19 +158,20 @@ async def lifespan(app: FastAPI):
 
         print("Initialization success!")
     except Exception as err:
-        print("Error at startup")
-        print(err)
-        quit(1)
-    yield
-    # FIM DO SERVIDOR
-    print("Stopping Asterisk Monitor")
-    stop_signal.value = 1
-    monitor_process.join()
-    print("Exiting FASTAPI Lifespan")
+        print("Error at startup", file=sys.stderr)
+        print(err, file=sys.stderr)
+        _cleanup_all_monitors()
+        sys.exit(1)
+
+    try:
+        yield
+    finally:
+        _cleanup_all_monitors()
+        atexit.unregister(_cleanup_all_monitors)
+        print("Exiting FASTAPI Lifespan")
 
 
 try:
-
     app = FastAPI(lifespan=lifespan, dependencies=[Depends(get_api_key)])
     app.include_router(get_endpoints.router)
     app.include_router(post_endpoints.router)
@@ -161,31 +179,32 @@ try:
     app.include_router(emergency_get_endpoints.router)
     print("App Initialization success!")
 except Exception as err:
-    print("Exception before startup")
-    print(err)
-    print(err.with_traceback())
-    quit(1)
+    print("Exception before startup", file=sys.stderr)
+    print(err, file=sys.stderr)
+    sys.exit(1)
 
 
 @app.get("/", response_class=HTMLResponse)
 def read_root():
-    # Render the main log HTML page
-    sqlite_conn = sqlite.connect(os.environ["SQLITE_DB_PATH"])
-    cursor = sqlite_conn.cursor()
-    # Busca todas as linhas das tabelas
-    emergency_rows = cursor.execute("SELECT * FROM emergencies").fetchall()
-    emergency_columns = [desc[0] for desc in cursor.description]
-    transcript_rows = cursor.execute("SELECT * FROM emergency_transcripts").fetchall()
-    cursor.execute("SELECT * FROM emergency_transcripts LIMIT 1")
-    transcript_columns = [desc[0] for desc in cursor.description]
+    with db.get_db_connection() as db_conn:
+        with db_conn.cursor() as cursor:
+            cursor.execute("SELECT * FROM emergencies")
+            emergency_rows = cursor.fetchall()
+            emergency_columns = [
+                desc[0] for desc in (cursor.description or [])
+            ]
 
-    audio_rows = cursor.execute("SELECT * FROM emergency_audios").fetchall()
-    cursor.execute("SELECT * FROM emergency_audios LIMIT 1")
-    audio_columns = [desc[0] for desc in cursor.description]
+            cursor.execute("SELECT * FROM emergency_transcripts")
+            transcript_rows = cursor.fetchall()
+            transcript_columns = [
+                desc[0] for desc in (cursor.description or [])
+            ]
 
-    inference_rows = cursor.execute("SELECT * FROM resultados_inferencia").fetchall()
-    cursor.execute("SELECT * FROM resultados_inferencia LIMIT 1")
-    inference_columns = [desc[0] for desc in cursor.description]
+            cursor.execute("SELECT * FROM emergency_audios")
+            audio_rows = cursor.fetchall()
+            audio_columns = [
+                desc[0] for desc in (cursor.description or [])
+            ]
 
     log_html = render_main_log_html3(
         emergency_columns,
@@ -194,8 +213,71 @@ def read_root():
         transcript_rows,
         audio_columns,
         audio_rows,
-        # inference_columns,
-        # inference_rows,
     )
-    sqlite_conn.close()
     return log_html
+
+
+@app.get("/status", response_class=JSONResponse)
+def get_status(last_hours: float = 24) -> dict:
+    """
+    Get general backend status and activity counts for the last N hours.
+    """
+    cutoff_ts = time() - (last_hours * 3600)
+    cutoff_dt = datetime.now() - timedelta(hours=last_hours)
+
+    with db.get_db_connection() as db_conn:
+        with db_conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM emergencies
+                WHERE end_time IS NULL
+                  AND start_time >= %s
+                """,
+                (cutoff_dt,),
+            )
+            open_calls = cursor.fetchone()[0]
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM emergencies
+                WHERE end_time IS NOT NULL
+                  AND start_time >= %s
+                """,
+                (cutoff_dt,),
+            )
+            closed_calls = cursor.fetchone()[0]
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM emergency_audios
+                WHERE start_time >= %s
+                """,
+                (cutoff_dt,),
+            )
+            audios_received = cursor.fetchone()[0]
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM emergency_transcripts
+                WHERE horario_de_transcricao >= %s
+                """,
+                (cutoff_ts,),
+            )
+            transcriptions_done = cursor.fetchone()[0]
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM resultados_inferencia
+                WHERE horario_fim >= %s
+                """,
+                (cutoff_ts,),
+            )
+            inferences_done = cursor.fetchone()[0]
+
+    return {
+        "open_calls": open_calls,
+        "closed_calls": closed_calls,
+        "audios_received": audios_received,
+        "transcriptions_done": transcriptions_done,
+        "inferences_done": inferences_done,
+    }

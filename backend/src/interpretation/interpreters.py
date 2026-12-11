@@ -1,48 +1,41 @@
 import json
-import os
+import multiprocessing as mp
 import sys
 from threading import Thread
 import time
-import sqlite3 as sqlite
-import multiprocessing as mp
+from uuid import uuid1
 
-from model_runners.embedding_stores import EmbeddingStore, naturezas_dump_path
-from model_runners.templates import naturezas_vec
+import db
+from pipelines.pipeline_naturezas import PipelineNaturezasAPI, PipelineNaturezasAPIb25
 
 
 class EmergencyInterpreter:
-
     hardware_to_interpreter = {
-        "cuda-low": "llama_cpp_low_end",
-        "cuda": "llama_cpp",
-        "cpu": "llama_cpp_cpu",
         "azure-api": "azure-api",
         "gcp-api": "gcp-api",
         "triton-server": "triton-server",
         "vllm-api": "vllm-api",
-        "serpro-llm": "serpro-llm"
+        "serpro-llm": "serpro-llm",
     }
     SUPPORTED_INTERPRETERS = [
-        "llama_cpp",
-        "llama_cpp_low_end",
-        "llama_cpp_cpu",
         "azure-api",
         "gcp-api",
         "triton-server",
         "vllm-api",
-        "serpro-llm"
+        "serpro-llm",
     ]
     EMBEDDING_DEVICES = ["cpu", "cuda"]
 
     def __init__(
         self,
         model_name,
-        lista_de_naturezas=naturezas_vec,
+        emb_model,
         hardware_config="cpu",
         embedding_device="cpu",
-        sqlite_path="",
+        #sqlite_path="",
         n_cpus=6,
         max_similar_natures=16,
+        b25_weight=0.15,
     ):
         assert hardware_config in EmergencyInterpreter.hardware_to_interpreter.keys()
         interpreter_type = EmergencyInterpreter.hardware_to_interpreter[hardware_config]
@@ -51,77 +44,45 @@ class EmergencyInterpreter:
         print(
             f"Iniciando EmergencyInterpreter com: {hardware_config} e {interpreter_type}"
         )
-        self.sqlite_path = sqlite_path
-        if not os.path.exists(self.sqlite_path):
-            raise FileNotFoundError(f"SQLite database not found at {self.sqlite_path}")
-        if "llama" in interpreter_type:
-            from model_runners.llama_cpp_runner import LlamaCppRunner
+        #self.sqlite_path = sqlite_path
 
-            if interpreter_type == "llama_cpp":
-                self.interpreter = LlamaCppRunner(
-                    low_end_gpu=False, full_cpu=False, n_cpus=n_cpus
-                )
-            elif interpreter_type == "llama_cpp_low_end":
-                self.interpreter = LlamaCppRunner(
-                    low_end_gpu=True, full_cpu=False, n_cpus=n_cpus
-                )
-            elif interpreter_type == "llama_cpp_cpu":
-                self.interpreter = LlamaCppRunner(
-                    low_end_gpu=False, full_cpu=True, n_cpus=n_cpus
-                )
-            else:
-                raise ValueError(f"Interpreter type {interpreter_type} not supported.")
-            self.concurrency_mode = "batch"
-        elif interpreter_type in ["azure-api", "triton-server", "gcp-api", "vllm-api", "serpro-llm"]:
-            from pipeline_naturezas import PipelineNaturezasAPI
-
-            self.interpreter = PipelineNaturezasAPI(
-                model_name, client_type=interpreter_type
+        if interpreter_type in [
+            "azure-api",
+            "triton-server",
+            "gcp-api",
+            "vllm-api",
+            "serpro-llm",
+        ]:
+            self.inf_pipeline = PipelineNaturezasAPIb25(
+                model_name,
+                emb_model,
+                client_type=interpreter_type,
+                embedding_device=embedding_device,
             )
             self.concurrency_mode = "async"
         else:
             raise ValueError(f"Interpreter type {interpreter_type} not supported.")
 
-        # embedding_device = 'cpu' if hardware_config in ['cpu', 'cuda-low'] else 'cuda'
-
-        if os.path.exists(naturezas_dump_path):
-            self.embedding_store = EmbeddingStore.load_store(
-                naturezas_dump_path, backend=embedding_device
-            )
-        else:
-            print(
-                f"Naturezas cache não encontrado em {naturezas_dump_path}, criando novo.",
-                file=sys.stderr,
-            )
-            self.embedding_store = EmbeddingStore(backend=embedding_device)
-
-        self.sqlite_conn = sqlite.connect(self.sqlite_path)
-
-        self.embedding_store.add_documents(lista_de_naturezas)
-        self.embedding_store.persist(naturezas_dump_path)
         self.max_similar_natures = max_similar_natures
         self.redo_queue = None
+        self.b25_weight = b25_weight
 
     def set_agent_can_redo_queue(self, redo_queue: mp.Queue):
         self.redo_queue = redo_queue
 
-    def close(self):
-        self.sqlite_conn.close()
-
     def send_interpretations(self, interpretations):
-        # Campos necessários: id_emergencia, resultado, tipo, meta
-        try:
-            conn_to_use = self.sqlite_conn
-            cursor = self.sqlite_conn.cursor()
-        except sqlite.ProgrammingError as err:
-            conn_to_use = sqlite.connect(self.sqlite_path)
-            cursor = conn_to_use.cursor()
+        if not interpretations:
+            return
+
+        cols = (
+            "id, id_emergencia, horario_contexto, horario_fim, "
+            "tipo_de_inferencia, resultado, duracao_inferencia, "
+            "duracao_outros_processamentos, input_tokens, output_tokens, "
+            "modelo_utilizado"
+        )
         tuples = []
-        cols = """id_emergencia, horario_contexto, horario_fim, 
-            tipo_de_inferencia, resultado, duracao_inferencia, 
-            duracao_outros_processamentos, input_tokens, output_tokens, 
-            modelo_utilizado"""
         for a in interpretations:
+            inf_id = a.get("id") or str(uuid1())
             id_emergencia = int(a["id_emergencia"])
             horario_contexto = a["horario_contexto"]
             horario_fim = a["horario_fim"]
@@ -134,6 +95,7 @@ class EmergencyInterpreter:
             modelo_utilizado = a["meta"].get("model_name", None)
             tuples.append(
                 (
+                    inf_id,
                     id_emergencia,
                     horario_contexto,
                     horario_fim,
@@ -146,13 +108,26 @@ class EmergencyInterpreter:
                     modelo_utilizado,
                 )
             )
-        cursor.executemany(
-            f"""INSERT INTO resultados_inferencia 
-            ({cols}) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            tuples,
+
+        sql = (
+            f"INSERT INTO resultados_inferencia ({cols}) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
         )
 
-        conn_to_use.commit()
+        last_err: Exception | None = None
+        for attempt in range(1, 4):
+            try:
+                with db.db_transaction() as db_conn:
+                    with db_conn.cursor() as cursor:
+                        cursor.executemany(sql, tuples)
+                return
+            except Exception as err:
+                last_err = err
+                if attempt < 3:
+                    time.sleep(0.5 * attempt)
+
+        assert last_err is not None
+        raise last_err
 
     def process_emergency(self, context: dict, result_queue: list, max_naturezas: int):
         sent = False
@@ -163,29 +138,26 @@ class EmergencyInterpreter:
             horario = context["horario_ultima"]
             transcription = context["transcription"]
 
-            # Reduzir caso o comprimento maximo de contexto seja pequeno
             c_len = (
-                self.interpreter.context_len
-                if self.interpreter.context_len != None
+                self.inf_pipeline.context_len
+                if self.inf_pipeline.context_len is not None
                 else 10000
             )
             transcription = (
                 transcription if len(transcription) <= c_len else transcription[-c_len:]
             )
 
-            interpretation_a = self.interpreter.create_interpretation_a([transcription])
+            interpretation_a = self.inf_pipeline.create_interpretation_a([transcription])
             interpretation_a, meta_dict = interpretation_a[0]
 
-            desc = None
             id_emergencia = context["id_emergencia"]
             m = meta_dict["meta"]
             if "error" in m:
-                interpretation_1 = None
                 msg = (
                     "Error while running interpreter.create_interpretation_a:"
                     + str(type(m["error"]))
                     + " "
-                    + m["error"]
+                    + str(m["error"])
                 )
                 print(msg, file=sys.stderr)
                 self.redo_queue.put((id_emergencia, msg))
@@ -209,9 +181,13 @@ class EmergencyInterpreter:
 
                 self.send_interpretations([interpretation_1])
 
-                similares = self.embedding_store.search([desc])
+                similares = self.inf_pipeline.find_similar_natures(
+                    [desc],
+                    max_n=max_naturezas,
+                    transcripts=[transcription],
+                    bm25_weight=self.b25_weight,
+                )
                 similares = similares[desc]
-                similares["sims_dict"] = similares["sims_dict"][:max_naturezas]
                 similares_vec = similares["sims_dict"]
                 meta_vec_similares = similares["meta"]
                 interpretation_2 = {
@@ -226,22 +202,21 @@ class EmergencyInterpreter:
                 }
                 self.send_interpretations([interpretation_2])
 
-                interpretations_b = self.interpreter.create_interpretation_b(
+                interpretations_b = self.inf_pipeline.create_interpretation_b(
                     [transcription], [similares_vec]
                 )
-                meta_dict_b = [m for _, m in interpretations_b][0]
+                meta_dict_b = [mt for _, mt in interpretations_b][0]
                 m2 = meta_dict_b["meta"]
-                interpretation_b = [x for x, m in interpretations_b][0]
+                interpretation_b = [x for x, _ in interpretations_b][0]
 
-                interpretation_3 = None
                 final_result = None
 
-                if "error" in m:
+                if "error" in m2:
                     msg = (
                         "Error while running interpreter.create_interpretation_b:"
-                        + str(type(m["error"]))
+                        + str(type(m2["error"]))
                         + " "
-                        + m["error"]
+                        + str(m2["error"])
                     )
                     print(msg, file=sys.stderr)
                     self.redo_queue.put((id_emergencia, msg))
@@ -282,16 +257,15 @@ class EmergencyInterpreter:
                     }
                 result_queue.append(final_result)
 
-            interpretation_env = self.interpreter.create_envolvimentos([transcription])
+            interpretation_env = self.inf_pipeline.create_envolvimentos([transcription])
             interpretation_env, meta_dict = interpretation_env[0]
-            m = meta_dict["meta"]
-            if "error" in m:
-                interpretation_env = None
+            m_env = meta_dict["meta"]
+            if "error" in m_env:
                 msg = (
                     "Error while running interpreter.create_envolvimentos:"
-                    + str(type(m["error"]))
+                    + str(type(m_env["error"]))
                     + " "
-                    + m["error"]
+                    + str(m_env["error"])
                 )
                 print(msg, file=sys.stderr)
                 self.redo_queue.put((id_emergencia, msg))
@@ -307,7 +281,7 @@ class EmergencyInterpreter:
                         "envolvimentos": envolvimentos,
                     },
                     "tipo": "envolvimentos",
-                    "meta": m,
+                    "meta": m_env,
                 }
 
                 self.send_interpretations([interpretation_part])
@@ -322,7 +296,7 @@ class EmergencyInterpreter:
                     )
                 )
                 print(err, file=sys.stderr)
-            raise (err)
+            raise
 
     def process_emergencies_async(self, contexts, max_naturezas=None, join=False):
         threads = []
@@ -331,6 +305,9 @@ class EmergencyInterpreter:
             t = Thread(target=self.process_emergency, args=(c, results, max_naturezas))
             t.start()
             threads.append(t)
+        if join:
+            for t in threads:
+                t.join()
         return results
 
     def process_emergencies_batch(self, contexts, max_naturezas=None):
@@ -340,13 +317,15 @@ class EmergencyInterpreter:
         horarios = [em["horario_ultima"] for em in contexts]
         transcriptions = [x["transcription"] for x in contexts]
 
-        # Reduzir caso o comprimento maximo de contexto seja pequeno
-        c_len = self.interpreter.context_len
-        transcriptions = [t if len(t) <= c_len else t[-c_len:] for t in transcriptions]
+        c_len = self.inf_pipeline.context_len
+        transcriptions = [
+            t if (c_len is None or len(t) <= c_len) else t[-c_len:]
+            for t in transcriptions
+        ]
 
-        interpretations_a = self.interpreter.create_interpretation_a(transcriptions)
-        meta_dicts_a = [m for _, m in interpretations_a]
-        interpretations_a = [x for x, m in interpretations_a]
+        interpretations_a = self.inf_pipeline.create_interpretation_a(transcriptions)
+        meta_dicts_a = [mt for _, mt in interpretations_a]
+        interpretations_a = [x for x, _ in interpretations_a]
         descs = [r["descricao_breve"] for r in interpretations_a]
         interpretations_vec_1 = []
         for n, transcription in enumerate(transcriptions):
@@ -365,9 +344,9 @@ class EmergencyInterpreter:
                     sent_to_redo.add(id_emergencia)
                 raise Exception(
                     "Error while running interpreter.create_interpretation_a:"
-                    + type(m["error"])
+                    + str(type(m["error"]))
                     + " "
-                    + m["error"]
+                    + str(m["error"])
                 )
             else:
                 interpretations_vec_1.append(
@@ -391,7 +370,7 @@ class EmergencyInterpreter:
                         "meta": meta_dicts_a[n]["meta"],
                     }
                 )
-        transcriptions_all = [x for x in transcriptions]
+        transcriptions_all = list(transcriptions)
         transcriptions = [
             t
             for n, t in enumerate(transcriptions)
@@ -403,9 +382,12 @@ class EmergencyInterpreter:
         interpretations_vec_1 = [t for t in interpretations_vec_1 if t is not None]
         self.send_interpretations(interpretations_vec_1)
 
-        similares = self.embedding_store.search(descs)
-        for desc in descs:
-            similares[desc]["sims_dict"] = similares[desc]["sims_dict"][:max_naturezas]
+        similares = self.inf_pipeline.find_similar_natures(
+            descs,
+            max_n=max_naturezas,
+            transcripts=transcriptions_all,
+            bm25_weight=self.b25_weight,
+        )
         similares_vecs = [similares[desc]["sims_dict"] for desc in descs]
         meta_vecs = [similares[desc]["meta"] for desc in descs]
         interpretations_vec_2 = []
@@ -425,11 +407,11 @@ class EmergencyInterpreter:
             )
         self.send_interpretations(interpretations_vec_2)
 
-        interpretations_b = self.interpreter.create_interpretation_b(
+        interpretations_b = self.inf_pipeline.create_interpretation_b(
             transcriptions, similares_vecs
         )
-        meta_dicts_b = [m for _, m in interpretations_b]
-        interpretations_b = [x for x, m in interpretations_b]
+        meta_dicts_b = [mt for _, mt in interpretations_b]
+        interpretations_b = [x for x, _ in interpretations_b]
 
         interpretations_vec_3 = []
         results_final = []
@@ -443,7 +425,7 @@ class EmergencyInterpreter:
                     "Error while running interpreter.create_interpretation_b:"
                     + str(type(m["error"]))
                     + " "
-                    + m["error"]
+                    + str(m["error"])
                 )
                 if id_emergencia not in sent_to_redo:
                     self.redo_queue.put((id_emergencia, msg))
@@ -491,9 +473,9 @@ class EmergencyInterpreter:
         interpretations_vec_3 = [t for t in interpretations_vec_3 if t is not None]
         self.send_interpretations(interpretations_vec_3)
 
-        interpretations_env = self.interpreter.create_envolvimentos(transcriptions)
-        meta_dicts_env = [m for _, m in interpretations_env]
-        interpretations_env = [x for x, m in interpretations_env]
+        interpretations_env = self.inf_pipeline.create_envolvimentos(transcriptions)
+        meta_dicts_env = [mt for _, mt in interpretations_env]
+        interpretations_env = [x for x, _ in interpretations_env]
         envolvimentos = [r["envolvimentos_emergencia"] for r in interpretations_env]
         envolvimentos_vec = []
 
@@ -513,9 +495,9 @@ class EmergencyInterpreter:
                     sent_to_redo.add(id_emergencia)
                 raise Exception(
                     "Error while running interpreter.create_envolvimentos:"
-                    + type(m["error"])
+                    + str(type(m["error"]))
                     + " "
-                    + m["error"]
+                    + str(m["error"])
                 )
             else:
                 envolvimentos_vec.append(
@@ -547,22 +529,3 @@ class EmergencyInterpreter:
             return self.process_emergencies_batch(contexts, max_naturezas=max_naturezas)
         else:
             return None
-
-
-if __name__ == "__main__":
-    ei = EmergencyInterpreter()
-    contexts_list_path = "/datasets/emergencias-exemplos1.txt"
-    transcription_strs = open(contexts_list_path, "r").readlines()
-    contexts = [
-        {"id_emergencia": n, "transcription": transcription.rstrip("\n").strip()}
-        for n, transcription in enumerate(transcription_strs)
-        if len(transcription.rstrip("\n")) > 0
-    ]
-    r = ei.process_emergencies(contexts)
-    print(json.dumps(r, indent=2, ensure_ascii=False))
-    json.dump(
-        r,
-        open("/data/emergencias-exemplos1.solved.json", "w"),
-        indent=4,
-        ensure_ascii=False,
-    )

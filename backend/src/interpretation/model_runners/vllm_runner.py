@@ -1,6 +1,14 @@
 import json
 import os
 import sys
+try:
+    import httpx
+except ModuleNotFoundError as err:
+    try:
+        import httpx2 as httpx
+    except ImportError:
+        raise ImportError("Both 'httpx' and 'httpx2' are missing. Please install one of them.")
+
 import time
 from typing import List, Optional, Tuple, Any
 
@@ -8,10 +16,10 @@ from openai import OpenAI, APITimeoutError, APIConnectionError
 
 from model_runners.templates import InterpretationClient
 
-if os.path.exists(".env"):
+if os.path.exists("/.env"):
     env_vals = {
         rawline.split("=")[0]: rawline.split("=")[1].rstrip("\n")
-        for rawline in open(".env", "r").read().split("\n")
+        for rawline in open("/.env", "r").read().split("\n")
         if "=" in rawline
     }
     for k, v in env_vals.items():
@@ -36,8 +44,33 @@ class VLLMTextAPIRunner(InterpretationClient):
     ):
         super().__init__(model_name)
         self.model_name = model_name
-        self.base_url = f"http://{host}:{port}/v1"
-        self.client = OpenAI(base_url=self.base_url, api_key="EMPTY")
+
+        if '443' == port:
+            port = None
+        prot = 'http'
+        if 'https' in host.lower():
+            prot = 'https'
+        if '://' in host:
+            host = host.split('://')[1]
+        
+        if port != None:
+            host = host + ":" + port
+        
+        if not host.endswith("/v1"):
+            host = f"{host}/v1"
+        self.base_url = f"{prot}://{host}"
+
+        enforce_secure = os.environ.get("INTERPRETATION_VLLM_ENFORCE_SECURE", "True").lower() == "true"
+        print(f"VLLM Endpoint for INTERPRETATION: {self.base_url}, safe=({enforce_secure})")
+
+        if enforce_secure:
+            self.client = OpenAI(base_url=self.base_url, api_key="EMPTY")
+        else:
+            self.client = OpenAI(
+                base_url=self.base_url,
+                api_key="EMPTY",
+                http_client=httpx.Client(verify=enforce_secure)
+            )
 
         # vLLM does not expose context length easily → fallback
         self.context_len = 1000000

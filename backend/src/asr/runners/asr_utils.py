@@ -9,12 +9,11 @@ logger = logging.getLogger(__name__)
 
 env_vals = {
     rawline.split("=")[0]: rawline.split("=")[1].rstrip("\n")
-    for rawline in open(".env", "r").read().split("\n")
+    for rawline in open("/.env", "r").read().split("\n")
     if "=" in rawline
 }
 for k, v in env_vals.items():
     os.environ[k] = v
-print(env_vals)
 
 
 def remove_duplicates_regex(text: str, max_ngram: int = 5) -> str:
@@ -80,12 +79,6 @@ def remove_duplicates_regex(text: str, max_ngram: int = 5) -> str:
     # Remove espaço antes de pontuação (opcional, melhora saída)
     result = re.sub(r"\s+([,.;:!?])", r"\1", result)
     return result.strip()
-
-
-"""def remove_duplicates_regex_simple(seq):
-    my_output = re.sub(r'\b(\w+)(?:\W+\1\b)+', r'\1', seq, flags=re.IGNORECASE)
-    return my_output"""
-
 
 def normalize_smart_light(text):
     """
