@@ -16,7 +16,29 @@ def start_call(
     destination_number: str,
 ) -> dict:
     """
-    Start a new call, not associated with an ID from a VOIP provider.
+    Start a new emergency call session not associated with a VoIP provider ID, and log a `"START"` event in `call_logs`.
+
+    Args:
+        source_number (str): Caller phone number (must contain digits only).
+        destination_number (str): Destination phone number or extension (must contain digits only).
+
+    Returns:
+        dict: Dictionary containing `new_emergency_id` (`int`), or `{"new_emergency_id": null, "error": ...}` if either phone number contains non-digit characters.
+
+    Example response (success):
+    ```json
+    {
+      "new_emergency_id": 12
+    }
+    ```
+
+    Example response (validation error):
+    ```json
+    {
+      "new_emergency_id": null,
+      "error": "non-digits at source or destination number"
+    }
+    ```
     """
     if source_number.isdigit() and destination_number.isdigit():
         with db.db_transaction() as db_conn:
@@ -62,7 +84,30 @@ def start_call_asterisk(
     source_number: str, destination_number: str, asterisk_id: str
 ) -> dict:
     """
-    Start a new call, associated with an ID from a VOIP provider.
+    Start a new emergency call session associated with an Asterisk `Linkedid` (`asterisk_id`), and log a `"START"` event in `call_logs`.
+
+    Args:
+        source_number (str): Caller phone number (must contain digits only).
+        destination_number (str): Destination phone number or extension (must contain digits only).
+        asterisk_id (str): Unique `Linkedid` of the call in Asterisk (e.g., `"1768416225.58"`).
+
+    Returns:
+        dict: Dictionary containing `new_emergency_id` (`int`), or `{"new_emergency_id": null, "error": ...}` if `source_number` or `destination_number` contains non-digit characters.
+
+    Example response (success):
+    ```json
+    {
+      "new_emergency_id": 12
+    }
+    ```
+
+    Example response (validation error):
+    ```json
+    {
+      "new_emergency_id": null,
+      "error": "non-digits at source or destination number"
+    }
+    ```
     """
     if source_number.isdigit() and destination_number.isdigit():
         with db.db_transaction() as db_conn:
@@ -110,7 +155,28 @@ def start_call_asterisk(
 @router.post("/start_call_for_operator/", response_class=JSONResponse)
 def start_call_for_operator(operator_unique_code: str) -> dict:
     """
-    Start a new call session for an operator, without a specific source number.
+    Start a new emergency call session linked to an operator identifier (without requiring a caller `source_number`), setting both `destination_phone_number` and `operator_unique_code`, and logging a `"START"` event in `call_logs`.
+
+    Args:
+        operator_unique_code (str): Unique identifier/code of the operator handling the session.
+
+    Returns:
+        dict: Dictionary containing `new_emergency_id` (`int`), or `{"new_emergency_id": null, "error": "<message>"}` on failure.
+
+    Example response (success):
+    ```json
+    {
+      "new_emergency_id": 12
+    }
+    ```
+
+    Example response (error):
+    ```json
+    {
+      "new_emergency_id": null,
+      "error": "Data too long for column 'destination_phone_number' at row 1"
+    }
+    ```
     """
     try:
         with db.db_transaction() as db_conn:
@@ -150,7 +216,18 @@ def start_call_for_operator(operator_unique_code: str) -> dict:
 @router.post("/set_as_answered/")
 def set_as_answered_by_number(id_emergencia: int) -> str:
     """
-    Set call as answered, based on id_emergencia.
+    Mark an emergency session as answered (`current_status = 1`) by `id_emergencia`, and log an `"ANSWERED"` event in `call_logs`.
+
+    Args:
+        id_emergencia (int): The ID of the emergency session.
+
+    Returns:
+        str: JSON string confirming the emergency was marked as answered.
+
+    Example response:
+    ```json
+    "Emergency with ID 12 has been answered."
+    ```
     """
     with db.db_transaction() as db_conn:
         with db_conn.cursor() as cursor:
@@ -180,8 +257,24 @@ def set_as_answered_by_number(id_emergencia: int) -> str:
 @router.post("/change_destination_number/")
 def change_destination_number(asterisk_id: str, new_destination_number: str) -> str:
     """
-    Change the destination phone number of a asterisk ID, to reflect new routing.
-    Launches an event "TRANSFER" for this session.
+    Update `destination_phone_number` for an open emergency matching `asterisk_id` (reflecting queue routing or transfer), and log a `"TRANSFER"` event in `call_logs` with `event_data = {"from": "<old>", "to": "<new>"}`.
+
+    Args:
+        asterisk_id (str): The Asterisk `Linkedid` of the open call.
+        new_destination_number (str): The new destination extension or phone number.
+
+    Returns:
+        str: JSON string confirming the destination update, or indicating that no open emergency was found for `asterisk_id`.
+
+    Example response (updated):
+    ```json
+    "Destination number for call with asterisk ID 1768416225.58 has been changed to 109."
+    ```
+
+    Example response (not found):
+    ```json
+    "No open emergency found with asterisk ID 1768416225.58."
+    ```
     """
     with db.db_transaction() as db_conn:
         with db_conn.cursor() as cursor:
@@ -254,7 +347,18 @@ def change_destination_number(asterisk_id: str, new_destination_number: str) -> 
 @router.post("/end_call/")
 def end_call(id_emergencia: int) -> str:
     """
-    End the call interpretation session.
+    End an emergency session by `id_emergencia` (setting `end_time` and `current_status = 2`), and log an `"END"` event in `call_logs`.
+
+    Args:
+        id_emergencia (int): The ID of the emergency session to close.
+
+    Returns:
+        str: JSON string confirming that the call has ended.
+
+    Example response:
+    ```json
+    "Call with ID 12 has ended."
+    ```
     """
     with db.db_transaction() as db_conn:
         with db_conn.cursor() as cursor:
@@ -308,7 +412,19 @@ def end_call(id_emergencia: int) -> str:
 @router.post("/end_call_by_number/")
 def end_call_by_number(source_number: str, destination_number: str) -> str:
     """
-    End the last open call interpretation session, based on phone numbers.
+    End open emergency session(s) matching `source_number` and `destination_number` (setting `end_time` and `current_status = 2`), and log an `"END"` event in `call_logs`.
+
+    Args:
+        source_number (str): Caller phone number.
+        destination_number (str): Destination phone number or extension.
+
+    Returns:
+        str: JSON string confirming that the call between those numbers has ended.
+
+    Example response:
+    ```json
+    "Call with source number 107 and destination number 108 has ended."
+    ```
     """
     with db.db_transaction() as db_conn:
         with db_conn.cursor() as cursor:
@@ -350,7 +466,23 @@ def end_call_by_number(source_number: str, destination_number: str) -> str:
 @router.post("/end_call_asterisk/")
 def end_call_asterisk(asterisk_id: str) -> str:
     """
-    End the last open call interpretation session, based on asterisk ID.
+    End an open emergency session matching `asterisk_id` (setting `end_time` and `current_status = 2`), and log an `"END"` event in `call_logs`.
+
+    Args:
+        asterisk_id (str): The Asterisk `Linkedid` of the open call.
+
+    Returns:
+        str: JSON string confirming that the call (reporting its stored `source_phone_number` and `destination_phone_number`) has ended, or indicating that no open emergency was found for `asterisk_id`.
+
+    Example response (ended):
+    ```json
+    "Call with source number 107 and destination number 108 has ended."
+    ```
+
+    Example response (not found):
+    ```json
+    "No open emergency found with asterisk ID 1768416225.58"
+    ```
     """
     with db.db_transaction() as db_conn:
         with db_conn.cursor() as cursor:

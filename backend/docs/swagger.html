@@ -21,7 +21,7 @@
     "/get_transcriptions/": {
       "get": {
         "summary": "Get Transcriptions",
-        "description": "Get the full transcription for a specific emergency.",
+        "description": "Get the full transcription for a specific emergency, ordered chronologically by `start_time`.\n\nArgs:\n    id_emergencia (int): The ID of the emergency session.\n\nReturns:\n    dict: A dictionary containing the chronological list of transcript segments.\n\nExample response:\n```json\n{\n  \"transcripts\": [\n    {\n      \"actor\": \"Atendente\",\n      \"text\": \"Corpo de Bombeiros, em que posso ajudar?\",\n      \"transcription_time\": 1765891200.42,\n      \"audio_time\": \"2026-12-16T11:00:00\"\n    },\n    {\n      \"actor\": \"Solicitante\",\n      \"text\": \"Um motoqueiro caiu aqui na BR-100.\",\n      \"transcription_time\": 1765891205.18,\n      \"audio_time\": \"2026-12-16T11:00:03\"\n    }\n  ]\n}\n```",
         "operationId": "get_transcriptions_get_transcriptions__get",
         "security": [
           {
@@ -68,7 +68,7 @@
     "/get_all_inference_results/": {
       "get": {
         "summary": "Get All Inference Results",
-        "description": "Get all consolidated inference results (NER entities, risk classifications,\nbrief description, nature rankings, involvements, and full transcript) for a\nspecific emergency session.",
+        "description": "Get all consolidated inference results for a specific emergency.\n\nArgs:\n    id_emergencia (int): The ID of the emergency session.\n\nReturns:\n    dict: Consolidated NER entities, risk classifications, brief description,\n    ranked initial natures, involvements, and full transcript.\n    Fields without extracted values may be omitted or contain an empty list `[]`.\n\nExample response:\n```json\n{\n  \"rua_ou_logradouro\": [\n    { \"value\": \"BR-100\", \"points\": 34.0105 }\n  ],\n  \"numero\": [\n    { \"value\": \"677\", \"points\": 33.3295 }\n  ],\n  \"bairro\": [\n    { \"value\": \"Jardim Maravilha\", \"points\": 44.9395 }\n  ],\n  \"municipio\": [\n    { \"value\": \"Bras\u00edlia\", \"points\": 44.9395 }\n  ],\n  \"complemento\": [\n    { \"value\": \"Apartamento 27\", \"points\": 29.937 }\n  ],\n  \"ponto_de_referencia\": [\n    { \"value\": \"Igreja S\u00e3o Miguel\", \"points\": 30.4605 },\n    { \"value\": \"Igreja Cat\u00f3lica\", \"points\": 27.034 }\n  ],\n  \"nome_do_solicitante\": [\n    { \"value\": \"Pedro Paulo\", \"points\": 34.2685 }\n  ],\n  \"setor_ou_via_df\": [\n    { \"value\": \"Asa Norte\", \"points\": 41.2 }\n  ],\n  \"quadra_df\": [\n    { \"value\": \"706\", \"points\": 39.8 }\n  ],\n  \"bloco_ou_conjunto_df\": [\n    { \"value\": \"Bloco B\", \"points\": 35.1 }\n  ],\n  \"lote_df\": [],\n  \"regiao_administrativa_df\": [\n    { \"value\": \"Plano Piloto\", \"points\": 42.0 }\n  ],\n  \"Fato Ocorrendo Neste Momento ?\": 1.0,\n  \"Autor Do Fato No Local ?\": 0.0,\n  \"Autor Do Fato Armado ?\": 0.0,\n  \"Feridos Com Risco de Morte ?\": 1.0,\n  \"Risco De Tumulto ?\": 0.0,\n  \"Lei Maria da Penha ?\": 0.0,\n  \"descricao_breve\": [\n    {\n      \"value\": \"Motoqueiro sofreu queda na BR-100, est\u00e1 consciente e respira, com dor intensa.\",\n      \"points\": 12.5\n    }\n  ],\n  \"outras_observacoes\": [\n    {\n      \"value\": \"Capacete foi removido na queda.\",\n      \"points\": 12.5\n    }\n  ],\n  \"natureza_inicial\": [\n    { \"value\": \"Acidente de Tr\u00e2nsito Com V\u00edtima\", \"points\": 37.5 },\n    { \"value\": \"Queda de Motocicleta\", \"points\": 25.2331 }\n  ],\n  \"envolvimentos\": {\n    \"Pedro Paulo\": { \"Comunicante\": 0.92 },\n    \"Vicente\": { \"V\u00edtima\": 0.88 }\n  },\n  \"transcricao\": \"Atendente: Corpo de Bombeiros, em que posso ajudar?\\nSolicitante: Um motoqueiro caiu aqui na BR-100...\"\n}\n```",
         "operationId": "get_all_inference_results_get_all_inference_results__get",
         "security": [
           {
@@ -92,7 +92,9 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InferenceResultsResponse"
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get All Inference Results Get All Inference Results  Get"
                 }
               }
             }
@@ -113,6 +115,7 @@
     "/get_cluster_metrics/": {
       "get": {
         "summary": "Get Cluster Metrics",
+        "description": "Get inference server metrics history and the most recent reading per host.\n\nReturns:\n    dict: Full list of metric rows in `history` and the latest entry per hostname in `most_recents`.\n\nExample response:\n```json\n{\n  \"history\": [\n    {\n      \"id\": 1,\n      \"readings_time\": 1765891200.0,\n      \"hostname\": \"172.20.0.14\",\n      \"server_type\": \"VLLM\",\n      \"inference_type\": \"INTERPRETATION\",\n      \"metrics_dict\": {\n        \"gpu_utilization\": 42.5,\n        \"requests_running\": 1.0\n      }\n    }\n  ],\n  \"most_recents\": {\n    \"172.20.0.14\": {\n      \"id\": 1,\n      \"readings_time\": 1765891200.0,\n      \"hostname\": \"172.20.0.14\",\n      \"server_type\": \"VLLM\",\n      \"inference_type\": \"INTERPRETATION\",\n      \"metrics_dict\": {\n        \"gpu_utilization\": 42.5,\n        \"requests_running\": 1.0\n      }\n    }\n  }\n}\n```",
         "operationId": "get_cluster_metrics_get_cluster_metrics__get",
         "responses": {
           "200": {
@@ -138,7 +141,7 @@
     "/store_transcript/": {
       "post": {
         "summary": "Store Transcript",
-        "description": "Store a direct transcript for an existing emergency.",
+        "description": "Store a direct text transcript segment for an existing emergency session in `emergency_transcripts` (with `transcription_model = \"direct_text\"`).\n\nArgs:\n    id_emergencia (str): ID of an existing emergency session (must be convertible to `int`).\n    transcript (str): The transcript text segment to store.\n    actor (str, optional): Speaker or channel label (e.g., `\"Operador\"`, `\"Solicitante\"`, `\"transcricao\"`). Defaults to `\"transcricao\"`.\n\nReturns:\n    str: JSON string containing the auto-incremented database ID (`emergency_transcripts.id`) of the stored transcript row.\n\nExample response:\n```json\n\"42\"\n```",
         "operationId": "store_transcript_store_transcript__post",
         "security": [
           {
@@ -203,7 +206,7 @@
     "/send_audio/": {
       "post": {
         "summary": "Receive Audio",
-        "description": "Receive an audio file, normalize/resample if needed, and register it in emergency_audios.",
+        "description": "Receive a `.wav` audio file via `multipart/form-data`, convert stereo to mono and downsample to `sp_rate` if needed, save it to disk, and queue it in `emergency_audios` with `transcription_status = 0`.\n\nArgs:\n    id_emergencia (str): ID of an existing emergency session (must be convertible to `int`).\n    sp_rate (int): Target maximum sampling rate in Hz (e.g., `16000`). If the uploaded audio has a higher sample rate, it is resampled down to `sp_rate`.\n    audio_data (UploadFile): Uploaded WAV audio file.\n\nReturns:\n    str: JSON string containing the generated UUIDv1 (`emergency_audios.id`) of the stored audio segment.\n\nExample response:\n```json\n\"f47ac10b-58cc-11ef-8f2a-0242ac140003\"\n```",
         "operationId": "receive_audio_send_audio__post",
         "security": [
           {
@@ -268,7 +271,7 @@
     "/start_call/": {
       "post": {
         "summary": "Start Call",
-        "description": "Start a new call, not associated with an ID from a VOIP provider.",
+        "description": "Start a new emergency call session not associated with a VoIP provider ID, and log a `\"START\"` event in `call_logs`.\n\nArgs:\n    source_number (str): Caller phone number (must contain digits only).\n    destination_number (str): Destination phone number or extension (must contain digits only).\n\nReturns:\n    dict: Dictionary containing `new_emergency_id` (`int`), or `{\"new_emergency_id\": null, \"error\": ...}` if either phone number contains non-digit characters.\n\nExample response (success):\n```json\n{\n  \"new_emergency_id\": 12\n}\n```\n\nExample response (validation error):\n```json\n{\n  \"new_emergency_id\": null,\n  \"error\": \"non-digits at source or destination number\"\n}\n```",
         "operationId": "start_call_start_call__post",
         "security": [
           {
@@ -324,7 +327,7 @@
     "/start_call_asterisk/": {
       "post": {
         "summary": "Start Call Asterisk",
-        "description": "Start a new call, associated with an ID from a VOIP provider.",
+        "description": "Start a new emergency call session associated with an Asterisk `Linkedid` (`asterisk_id`), and log a `\"START\"` event in `call_logs`.\n\nArgs:\n    source_number (str): Caller phone number (must contain digits only).\n    destination_number (str): Destination phone number or extension (must contain digits only).\n    asterisk_id (str): Unique `Linkedid` of the call in Asterisk (e.g., `\"1768416225.58\"`).\n\nReturns:\n    dict: Dictionary containing `new_emergency_id` (`int`), or `{\"new_emergency_id\": null, \"error\": ...}` if `source_number` or `destination_number` contains non-digit characters.\n\nExample response (success):\n```json\n{\n  \"new_emergency_id\": 12\n}\n```\n\nExample response (validation error):\n```json\n{\n  \"new_emergency_id\": null,\n  \"error\": \"non-digits at source or destination number\"\n}\n```",
         "operationId": "start_call_asterisk_start_call_asterisk__post",
         "security": [
           {
@@ -389,7 +392,7 @@
     "/start_call_for_operator/": {
       "post": {
         "summary": "Start Call For Operator",
-        "description": "Start a new call session for an operator, without a specific source number.",
+        "description": "Start a new emergency call session linked to an operator identifier (without requiring a caller `source_number`), setting both `destination_phone_number` and `operator_unique_code`, and logging a `\"START\"` event in `call_logs`.\n\nArgs:\n    operator_unique_code (str): Unique identifier/code of the operator handling the session.\n\nReturns:\n    dict: Dictionary containing `new_emergency_id` (`int`), or `{\"new_emergency_id\": null, \"error\": \"<message>\"}` on failure.\n\nExample response (success):\n```json\n{\n  \"new_emergency_id\": 12\n}\n```\n\nExample response (error):\n```json\n{\n  \"new_emergency_id\": null,\n  \"error\": \"Data too long for column 'destination_phone_number' at row 1\"\n}\n```",
         "operationId": "start_call_for_operator_start_call_for_operator__post",
         "security": [
           {
@@ -436,7 +439,7 @@
     "/set_as_answered/": {
       "post": {
         "summary": "Set As Answered By Number",
-        "description": "Set call as answered, based on id_emergencia.",
+        "description": "Mark an emergency session as answered (`current_status = 1`) by `id_emergencia`, and log an `\"ANSWERED\"` event in `call_logs`.\n\nArgs:\n    id_emergencia (int): The ID of the emergency session.\n\nReturns:\n    str: JSON string confirming the emergency was marked as answered.\n\nExample response:\n```json\n\"Emergency with ID 12 has been answered.\"\n```",
         "operationId": "set_as_answered_by_number_set_as_answered__post",
         "security": [
           {
@@ -482,7 +485,7 @@
     "/change_destination_number/": {
       "post": {
         "summary": "Change Destination Number",
-        "description": "Change the destination phone number of a asterisk ID, to reflect new routing.\nLaunches an event \"TRANSFER\" for this session.",
+        "description": "Update `destination_phone_number` for an open emergency matching `asterisk_id` (reflecting queue routing or transfer), and log a `\"TRANSFER\"` event in `call_logs` with `event_data = {\"from\": \"<old>\", \"to\": \"<new>\"}`.\n\nArgs:\n    asterisk_id (str): The Asterisk `Linkedid` of the open call.\n    new_destination_number (str): The new destination extension or phone number.\n\nReturns:\n    str: JSON string confirming the destination update, or indicating that no open emergency was found for `asterisk_id`.\n\nExample response (updated):\n```json\n\"Destination number for call with asterisk ID 1768416225.58 has been changed to 109.\"\n```\n\nExample response (not found):\n```json\n\"No open emergency found with asterisk ID 1768416225.58.\"\n```",
         "operationId": "change_destination_number_change_destination_number__post",
         "security": [
           {
@@ -537,7 +540,7 @@
     "/end_call/": {
       "post": {
         "summary": "End Call",
-        "description": "End the call interpretation session.",
+        "description": "End an emergency session by `id_emergencia` (setting `end_time` and `current_status = 2`), and log an `\"END\"` event in `call_logs`.\n\nArgs:\n    id_emergencia (int): The ID of the emergency session to close.\n\nReturns:\n    str: JSON string confirming that the call has ended.\n\nExample response:\n```json\n\"Call with ID 12 has ended.\"\n```",
         "operationId": "end_call_end_call__post",
         "security": [
           {
@@ -583,7 +586,7 @@
     "/end_call_by_number/": {
       "post": {
         "summary": "End Call By Number",
-        "description": "End the last open call interpretation session, based on phone numbers.",
+        "description": "End open emergency session(s) matching `source_number` and `destination_number` (setting `end_time` and `current_status = 2`), and log an `\"END\"` event in `call_logs`.\n\nArgs:\n    source_number (str): Caller phone number.\n    destination_number (str): Destination phone number or extension.\n\nReturns:\n    str: JSON string confirming that the call between those numbers has ended.\n\nExample response:\n```json\n\"Call with source number 107 and destination number 108 has ended.\"\n```",
         "operationId": "end_call_by_number_end_call_by_number__post",
         "security": [
           {
@@ -638,7 +641,7 @@
     "/end_call_asterisk/": {
       "post": {
         "summary": "End Call Asterisk",
-        "description": "End the last open call interpretation session, based on asterisk ID.",
+        "description": "End an open emergency session matching `asterisk_id` (setting `end_time` and `current_status = 2`), and log an `\"END\"` event in `call_logs`.\n\nArgs:\n    asterisk_id (str): The Asterisk `Linkedid` of the open call.\n\nReturns:\n    str: JSON string confirming that the call (reporting its stored `source_phone_number` and `destination_phone_number`) has ended, or indicating that no open emergency was found for `asterisk_id`.\n\nExample response (ended):\n```json\n\"Call with source number 107 and destination number 108 has ended.\"\n```\n\nExample response (not found):\n```json\n\"No open emergency found with asterisk ID 1768416225.58\"\n```",
         "operationId": "end_call_asterisk_end_call_asterisk__post",
         "security": [
           {
@@ -684,7 +687,7 @@
     "/list_emergencies": {
       "get": {
         "summary": "List Emergencies",
-        "description": "List all emergency sessions.",
+        "description": "List all emergency sessions, optionally filtered by open (`is_open=true`) or closed (`is_open=false`), sorted from newest to oldest.\n\nArgs:\n    is_open (bool, optional): Filter by open (`true`) or closed (`false`) emergencies. Omit to return all.\n\nReturns:\n    dict: A dictionary containing a list of emergencies.\n\nExample response:\n```json\n{\n  \"emergencies\": [\n    {\n      \"id\": 12,\n      \"start_time\": \"2026-12-16T11:00:00\",\n      \"end_time\": null,\n      \"current_status\": 0,\n      \"asterisk_id\": \"1768416225.58\",\n      \"operator_unique_code\": null,\n      \"source_phone_number\": \"61999990000\",\n      \"destination_phone_number\": \"501\"\n    }\n  ]\n}\n```",
         "operationId": "list_emergencies_list_emergencies_get",
         "security": [
           {
@@ -731,7 +734,7 @@
     "/get_emergency/": {
       "get": {
         "summary": "Get Emergency",
-        "description": "List an emergency session.",
+        "description": "Get a single emergency session by `id_emergencia`.\n\nArgs:\n    id_emergencia (int): The ID of the emergency session.\n\nReturns:\n    dict: A dictionary containing the emergency session, or `{\"emergency\": null}` if not found.\n\nExample response:\n```json\n{\n  \"emergency\": {\n    \"id\": 12,\n    \"start_time\": \"2026-12-16T11:00:00\",\n    \"end_time\": null,\n    \"asterisk_id\": \"1768416225.58\",\n    \"current_status\": 1,\n    \"operator_unique_code\": null,\n    \"source_phone_number\": \"61999990000\",\n    \"destination_phone_number\": \"501\"\n  }\n}\n```",
         "operationId": "get_emergency_get_emergency__get",
         "security": [
           {
@@ -778,7 +781,7 @@
     "/processing_finished/": {
       "get": {
         "summary": "Processing Finished",
-        "description": "Check if the processing of the emergency has finished.",
+        "description": "Check if the ASR transcription and decisive interpretation processing of the emergency has finished.\n\nArgs:\n    id_emergencia (int): The ID of the emergency session.\n\nReturns:\n    dict: Status dictionary with `terminado` (`bool`), `descricao` (`str`), and optionally\n    `delay`, `ultima_transcricao`, and `ultima_natureza_decisiva` (`int`) when both exist.\n\nExample response:\n```json\n{\n  \"terminado\": true,\n  \"delay\": 0,\n  \"descricao\": \"Interpreta\u00e7\u00e3o decisiva de transcri\u00e7\u00e3o mais recente\",\n  \"ultima_transcricao\": 1765891205,\n  \"ultima_natureza_decisiva\": 1765891205\n}\n```",
         "operationId": "processing_finished_processing_finished__get",
         "security": [
           {
@@ -848,7 +851,7 @@
     "/status": {
       "get": {
         "summary": "Get Status",
-        "description": "Get general backend status and activity counts for the last N hours.",
+        "description": "Get general backend status and activity counts for the last N hours.\n\nArgs:\n    last_hours (float): Lookback window in hours (default: `24`).\n\nReturns:\n    dict: Activity counters for calls, received audios, transcriptions, and inferences.\n\nExample response:\n```json\n{\n  \"open_calls\": 1,\n  \"closed_calls\": 14,\n  \"audios_received\": 42,\n  \"transcriptions_done\": 42,\n  \"inferences_done\": 28\n}\n```",
         "operationId": "get_status_status_get",
         "security": [
           {
@@ -923,497 +926,6 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
-      },
-      "InferenceResultsResponse": {
-        "properties": {
-          "rua_ou_logradouro": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rua Ou Logradouro",
-            "description": "Nome da rua, logradouro, avenida ou rodovia."
-          },
-          "numero": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Numero",
-            "description": "N\u00famero principal do endere\u00e7o."
-          },
-          "bairro": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bairro",
-            "description": "Nome do bairro."
-          },
-          "municipio": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Municipio",
-            "description": "Nome do munic\u00edpio ou cidade."
-          },
-          "complemento": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Complemento",
-            "description": "Complemento do endere\u00e7o (ex.: apt 301, casa A)."
-          },
-          "ponto_de_referencia": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ponto De Referencia",
-            "description": "Ponto de refer\u00eancia pr\u00f3ximo ao local."
-          },
-          "nome_do_solicitante": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nome Do Solicitante",
-            "description": "Nome do solicitante (ou pessoas identificadas na chamada como fallback)."
-          },
-          "pessoa": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pessoa",
-            "description": "Nomes de pessoas mencionados na chamada."
-          },
-          "setor_ou_via_df": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Setor Ou Via Df",
-            "description": "Setor, Superquadra ou Via principal no DF."
-          },
-          "quadra_df": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quadra Df",
-            "description": "N\u00famero ou identificador da Quadra no DF."
-          },
-          "bloco_ou_conjunto_df": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bloco Ou Conjunto Df",
-            "description": "Letra ou n\u00famero do Bloco ou Conjunto no DF."
-          },
-          "lote_df": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lote Df",
-            "description": "N\u00famero do Lote no DF."
-          },
-          "regiao_administrativa_df": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Regiao Administrativa Df",
-            "description": "Regi\u00e3o Administrativa no DF."
-          },
-          "Fato Ocorrendo Neste Momento ?": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fato Ocorrendo Neste Momento ?",
-            "description": "Indica se o fato relatado est\u00e1 ocorrendo no momento ('Sim' / 'N\u00e3o')."
-          },
-          "Autor Do Fato No Local ?": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Autor Do Fato No Local ?",
-            "description": "Indica se o autor do fato est\u00e1 no local ('Sim' / 'N\u00e3o')."
-          },
-          "Autor Do Fato Armado ?": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Autor Do Fato Armado ?",
-            "description": "Indica se o autor do fato estava armado ('Sim' / 'N\u00e3o')."
-          },
-          "Feridos Com Risco de Morte ?": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Feridos Com Risco De Morte ?",
-            "description": "Indica se h\u00e1 feridos com risco de morte ('Sim' / 'N\u00e3o')."
-          },
-          "Risco De Tumulto ?": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Risco De Tumulto ?",
-            "description": "Indica se h\u00e1 risco de tumulto ('Sim' / 'N\u00e3o')."
-          },
-          "Lei Maria da Penha ?": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ScoredInferenceItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lei Maria Da Penha ?",
-            "description": "Indica se a ocorr\u00eancia se enquadra na Lei Maria da Penha ('Sim' / 'N\u00e3o')."
-          },
-          "descricao_breve": {
-            "items": {
-              "$ref": "#/components/schemas/ScoredInferenceItem"
-            },
-            "type": "array",
-            "title": "Descricao Breve",
-            "description": "Resumo factual telegr\u00e1fico dos fatos relatados pelo solicitante."
-          },
-          "outras_observacoes": {
-            "items": {
-              "$ref": "#/components/schemas/ScoredInferenceItem"
-            },
-            "type": "array",
-            "title": "Outras Observacoes",
-            "description": "Dados factuais extras que n\u00e3o couberam na descri\u00e7\u00e3o breve."
-          },
-          "natureza_inicial": {
-            "items": {
-              "$ref": "#/components/schemas/ScoredInferenceItem"
-            },
-            "type": "array",
-            "title": "Natureza Inicial",
-            "description": "Lista ranqueada de naturezas prov\u00e1veis/decisivas da ocorr\u00eancia."
-          },
-          "envolvimentos": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "number"
-              },
-              "type": "object"
-            },
-            "type": "object",
-            "title": "Envolvimentos",
-            "description": "Mapa de pessoa para papel na ocorr\u00eancia e pontua\u00e7\u00e3o ponderada (ex.: {'Jo\u00e3o': {'V\u00edtima': 0.85}})."
-          },
-          "transcricao": {
-            "type": "string",
-            "title": "Transcricao",
-            "description": "Transcri\u00e7\u00e3o completa da chamada concatenada em linhas.",
-            "default": ""
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "title": "InferenceResultsResponse",
-        "description": "Schema de resposta consolidada para `/get_all_inference_results/`.",
-        "example": {
-          "Autor Do Fato Armado ?": [
-            {
-              "points": 72.1,
-              "value": "N\u00e3o"
-            }
-          ],
-          "Autor Do Fato No Local ?": [
-            {
-              "points": 65.0,
-              "value": "N\u00e3o"
-            }
-          ],
-          "Fato Ocorrendo Neste Momento ?": [
-            {
-              "points": 78.5,
-              "value": "Sim"
-            }
-          ],
-          "Feridos Com Risco de Morte ?": [
-            {
-              "points": 81.4,
-              "value": "Sim"
-            }
-          ],
-          "Lei Maria da Penha ?": [
-            {
-              "points": 85.2,
-              "value": "N\u00e3o"
-            }
-          ],
-          "Risco De Tumulto ?": [
-            {
-              "points": 70.0,
-              "value": "N\u00e3o"
-            }
-          ],
-          "bairro": [
-            {
-              "points": 44.9395,
-              "value": "Jardim Maravilha"
-            }
-          ],
-          "bloco_ou_conjunto_df": [
-            {
-              "points": 35.1,
-              "value": "Bloco B"
-            }
-          ],
-          "complemento": [
-            {
-              "points": 29.937,
-              "value": "Apartamento 27"
-            }
-          ],
-          "descricao_breve": [
-            {
-              "points": 12.5,
-              "value": "Motoqueiro sofreu queda na BR-100, est\u00e1 consciente e respira, com dor intensa."
-            }
-          ],
-          "envolvimentos": {
-            "Pedro Paulo": {
-              "Solicitante": 0.92
-            },
-            "Vicente": {
-              "V\u00edtima": 0.88
-            }
-          },
-          "lote_df": [],
-          "municipio": [
-            {
-              "points": 44.9395,
-              "value": "Bras\u00edlia"
-            }
-          ],
-          "natureza_inicial": [
-            {
-              "points": 37.5,
-              "value": "Acidente de Tr\u00e2nsito Com V\u00edtima"
-            },
-            {
-              "points": 25.23,
-              "value": "Queda de Motocicleta"
-            }
-          ],
-          "nome_do_solicitante": [
-            {
-              "points": 34.2685,
-              "value": "Pedro Paulo"
-            }
-          ],
-          "numero": [
-            {
-              "points": 33.3295,
-              "value": "677"
-            }
-          ],
-          "outras_observacoes": [
-            {
-              "points": 12.5,
-              "value": "Capacete foi removido na queda."
-            }
-          ],
-          "ponto_de_referencia": [
-            {
-              "points": 30.4605,
-              "value": "Igreja S\u00e3o Miguel"
-            }
-          ],
-          "quadra_df": [
-            {
-              "points": 39.8,
-              "value": "706"
-            }
-          ],
-          "regiao_administrativa_df": [
-            {
-              "points": 42.0,
-              "value": "Plano Piloto"
-            }
-          ],
-          "rua_ou_logradouro": [
-            {
-              "points": 34.0105,
-              "value": "BR-100"
-            }
-          ],
-          "setor_ou_via_df": [
-            {
-              "points": 41.2,
-              "value": "Asa Norte"
-            }
-          ],
-          "transcricao": "Atendente: Corpo de Bombeiros, em que posso ajudar?\nSolicitante: Um motoqueiro caiu aqui na BR-100..."
-        }
-      },
-      "ScoredInferenceItem": {
-        "properties": {
-          "value": {
-            "type": "string",
-            "title": "Value",
-            "description": "Valor extra\u00eddo ou classifica\u00e7\u00e3o sugerida."
-          },
-          "points": {
-            "type": "number",
-            "title": "Points",
-            "description": "Pontua\u00e7\u00e3o combinada (confian\u00e7a e posi\u00e7\u00e3o temporal na chamada)."
-          }
-        },
-        "type": "object",
-        "required": [
-          "value",
-          "points"
-        ],
-        "title": "ScoredInferenceItem",
-        "description": "Item extra\u00eddo ou classificado com sua pontua\u00e7\u00e3o de confian\u00e7a/relev\u00e2ncia."
       },
       "ValidationError": {
         "properties": {

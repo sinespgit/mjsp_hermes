@@ -26,7 +26,20 @@ def store_transcript(
     id_emergencia: str, transcript: str, actor: str = "transcricao"
 ) -> str:
     """
-    Store a direct transcript for an existing emergency.
+    Store a direct text transcript segment for an existing emergency session in `emergency_transcripts` (with `transcription_model = "direct_text"`).
+
+    Args:
+        id_emergencia (str): ID of an existing emergency session (must be convertible to `int`).
+        transcript (str): The transcript text segment to store.
+        actor (str, optional): Speaker or channel label (e.g., `"Operador"`, `"Solicitante"`, `"transcricao"`). Defaults to `"transcricao"`.
+
+    Returns:
+        str: JSON string containing the auto-incremented database ID (`emergency_transcripts.id`) of the stored transcript row.
+
+    Example response:
+    ```json
+    "42"
+    ```
     """
     print(
         f"Received direct transcription for emergency {id_emergencia} with {len(transcript)} chars"
@@ -72,7 +85,20 @@ async def receive_audio(
     id_emergencia: str, sp_rate: int, audio_data: UploadFile
 ) -> str:
     """
-    Receive an audio file, normalize/resample if needed, and register it in emergency_audios.
+    Receive a `.wav` audio file via `multipart/form-data`, convert stereo to mono and downsample to `sp_rate` if needed, save it to disk, and queue it in `emergency_audios` with `transcription_status = 0`.
+
+    Args:
+        id_emergencia (str): ID of an existing emergency session (must be convertible to `int`).
+        sp_rate (int): Target maximum sampling rate in Hz (e.g., `16000`). If the uploaded audio has a higher sample rate, it is resampled down to `sp_rate`.
+        audio_data (UploadFile): Uploaded WAV audio file.
+
+    Returns:
+        str: JSON string containing the generated UUIDv1 (`emergency_audios.id`) of the stored audio segment.
+
+    Example response:
+    ```json
+    "f47ac10b-58cc-11ef-8f2a-0242ac140003"
+    ```
     """
     audio_id = str(uuid1())
     audio_dir = os.path.join(_get_audios_storage_base_dir(), str(id_emergencia))

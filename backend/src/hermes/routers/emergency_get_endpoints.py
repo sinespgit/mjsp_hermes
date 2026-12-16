@@ -19,7 +19,31 @@ def _sort_key_timestamp(val) -> float:
 @router.get("/list_emergencies", response_class=JSONResponse)
 def list_emergencies(is_open: bool = None) -> dict:
     """
-    List all emergency sessions.
+    List all emergency sessions, optionally filtered by open (`is_open=true`) or closed (`is_open=false`), sorted from newest to oldest.
+
+    Args:
+        is_open (bool, optional): Filter by open (`true`) or closed (`false`) emergencies. Omit to return all.
+
+    Returns:
+        dict: A dictionary containing a list of emergencies.
+
+    Example response:
+    ```json
+    {
+      "emergencies": [
+        {
+          "id": 12,
+          "start_time": "2026-12-16T11:00:00",
+          "end_time": null,
+          "current_status": 0,
+          "asterisk_id": "1768416225.58",
+          "operator_unique_code": null,
+          "source_phone_number": "61999990000",
+          "destination_phone_number": "501"
+        }
+      ]
+    }
+    ```
     """
     cols = [
         "id",
@@ -63,7 +87,29 @@ def list_emergencies(is_open: bool = None) -> dict:
 @router.get("/get_emergency/", response_class=JSONResponse)
 def get_emergency(id_emergencia: int) -> dict:
     """
-    List an emergency session.
+    Get a single emergency session by `id_emergencia`.
+
+    Args:
+        id_emergencia (int): The ID of the emergency session.
+
+    Returns:
+        dict: A dictionary containing the emergency session, or `{"emergency": null}` if not found.
+
+    Example response:
+    ```json
+    {
+      "emergency": {
+        "id": 12,
+        "start_time": "2026-12-16T11:00:00",
+        "end_time": null,
+        "asterisk_id": "1768416225.58",
+        "current_status": 1,
+        "operator_unique_code": null,
+        "source_phone_number": "61999990000",
+        "destination_phone_number": "501"
+      }
+    }
+    ```
     """
     cols = [
         "id",
@@ -100,7 +146,25 @@ def get_emergency(id_emergencia: int) -> dict:
 @router.get("/processing_finished/", response_class=JSONResponse)
 def processing_finished(id_emergencia: int) -> dict:
     """
-    Check if the processing of the emergency has finished.
+    Check if the ASR transcription and decisive interpretation processing of the emergency has finished.
+
+    Args:
+        id_emergencia (int): The ID of the emergency session.
+
+    Returns:
+        dict: Status dictionary with `terminado` (`bool`), `descricao` (`str`), and optionally
+        `delay`, `ultima_transcricao`, and `ultima_natureza_decisiva` (`int`) when both exist.
+
+    Example response:
+    ```json
+    {
+      "terminado": true,
+      "delay": 0,
+      "descricao": "Interpretação decisiva de transcrição mais recente",
+      "ultima_transcricao": 1765891205,
+      "ultima_natureza_decisiva": 1765891205
+    }
+    ```
     """
     print("Status de", id_emergencia)
     with db.get_db_connection() as db_conn:

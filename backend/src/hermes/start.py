@@ -221,6 +221,23 @@ def read_root():
 def get_status(last_hours: float = 24) -> dict:
     """
     Get general backend status and activity counts for the last N hours.
+
+    Args:
+        last_hours (float): Lookback window in hours (default: `24`).
+
+    Returns:
+        dict: Activity counters for calls, received audios, transcriptions, and inferences.
+
+    Example response:
+    ```json
+    {
+      "open_calls": 1,
+      "closed_calls": 14,
+      "audios_received": 42,
+      "transcriptions_done": 42,
+      "inferences_done": 28
+    }
+    ```
     """
     cutoff_ts = time() - (last_hours * 3600)
     cutoff_dt = datetime.now() - timedelta(hours=last_hours)
