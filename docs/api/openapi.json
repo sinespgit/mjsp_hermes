@@ -55,7 +55,7 @@
     "/get_all_inference_results/": {
       "get": {
         "summary": "Get All Inference Results",
-        "description": "Get all inference results for a specific emergency.",
+        "description": "Get all consolidated inference results (NER entities, risk classifications,\nbrief description, nature rankings, involvements, and full transcript) for a\nspecific emergency session.",
         "operationId": "get_all_inference_results_get_all_inference_results__get",
         "security": [
           {
@@ -79,9 +79,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get All Inference Results Get All Inference Results  Get"
+                  "$ref": "#/components/schemas/InferenceResultsResponse"
                 }
               }
             }
@@ -889,6 +887,7 @@
         "properties": {
           "audio_data": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Audio Data"
           }
@@ -911,6 +910,497 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "InferenceResultsResponse": {
+        "properties": {
+          "rua_ou_logradouro": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rua Ou Logradouro",
+            "description": "Nome da rua, logradouro, avenida ou rodovia."
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero",
+            "description": "N\u00famero principal do endere\u00e7o."
+          },
+          "bairro": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bairro",
+            "description": "Nome do bairro."
+          },
+          "municipio": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio",
+            "description": "Nome do munic\u00edpio ou cidade."
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento",
+            "description": "Complemento do endere\u00e7o (ex.: apt 301, casa A)."
+          },
+          "ponto_de_referencia": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ponto De Referencia",
+            "description": "Ponto de refer\u00eancia pr\u00f3ximo ao local."
+          },
+          "nome_do_solicitante": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Do Solicitante",
+            "description": "Nome do solicitante (ou pessoas identificadas na chamada como fallback)."
+          },
+          "pessoa": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pessoa",
+            "description": "Nomes de pessoas mencionados na chamada."
+          },
+          "setor_ou_via_df": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setor Ou Via Df",
+            "description": "Setor, Superquadra ou Via principal no DF."
+          },
+          "quadra_df": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quadra Df",
+            "description": "N\u00famero ou identificador da Quadra no DF."
+          },
+          "bloco_ou_conjunto_df": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bloco Ou Conjunto Df",
+            "description": "Letra ou n\u00famero do Bloco ou Conjunto no DF."
+          },
+          "lote_df": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lote Df",
+            "description": "N\u00famero do Lote no DF."
+          },
+          "regiao_administrativa_df": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regiao Administrativa Df",
+            "description": "Regi\u00e3o Administrativa no DF."
+          },
+          "Fato Ocorrendo Neste Momento ?": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fato Ocorrendo Neste Momento ?",
+            "description": "Indica se o fato relatado est\u00e1 ocorrendo no momento ('Sim' / 'N\u00e3o')."
+          },
+          "Autor Do Fato No Local ?": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autor Do Fato No Local ?",
+            "description": "Indica se o autor do fato est\u00e1 no local ('Sim' / 'N\u00e3o')."
+          },
+          "Autor Do Fato Armado ?": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autor Do Fato Armado ?",
+            "description": "Indica se o autor do fato estava armado ('Sim' / 'N\u00e3o')."
+          },
+          "Feridos Com Risco de Morte ?": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feridos Com Risco De Morte ?",
+            "description": "Indica se h\u00e1 feridos com risco de morte ('Sim' / 'N\u00e3o')."
+          },
+          "Risco De Tumulto ?": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risco De Tumulto ?",
+            "description": "Indica se h\u00e1 risco de tumulto ('Sim' / 'N\u00e3o')."
+          },
+          "Lei Maria da Penha ?": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScoredInferenceItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lei Maria Da Penha ?",
+            "description": "Indica se a ocorr\u00eancia se enquadra na Lei Maria da Penha ('Sim' / 'N\u00e3o')."
+          },
+          "descricao_breve": {
+            "items": {
+              "$ref": "#/components/schemas/ScoredInferenceItem"
+            },
+            "type": "array",
+            "title": "Descricao Breve",
+            "description": "Resumo factual telegr\u00e1fico dos fatos relatados pelo solicitante."
+          },
+          "outras_observacoes": {
+            "items": {
+              "$ref": "#/components/schemas/ScoredInferenceItem"
+            },
+            "type": "array",
+            "title": "Outras Observacoes",
+            "description": "Dados factuais extras que n\u00e3o couberam na descri\u00e7\u00e3o breve."
+          },
+          "natureza_inicial": {
+            "items": {
+              "$ref": "#/components/schemas/ScoredInferenceItem"
+            },
+            "type": "array",
+            "title": "Natureza Inicial",
+            "description": "Lista ranqueada de naturezas prov\u00e1veis/decisivas da ocorr\u00eancia."
+          },
+          "envolvimentos": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Envolvimentos",
+            "description": "Mapa de pessoa para papel na ocorr\u00eancia e pontua\u00e7\u00e3o ponderada (ex.: {'Jo\u00e3o': {'V\u00edtima': 0.85}})."
+          },
+          "transcricao": {
+            "type": "string",
+            "title": "Transcricao",
+            "description": "Transcri\u00e7\u00e3o completa da chamada concatenada em linhas.",
+            "default": ""
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "InferenceResultsResponse",
+        "description": "Schema de resposta consolidada para `/get_all_inference_results/`.",
+        "example": {
+          "Autor Do Fato Armado ?": [
+            {
+              "points": 72.1,
+              "value": "N\u00e3o"
+            }
+          ],
+          "Autor Do Fato No Local ?": [
+            {
+              "points": 65.0,
+              "value": "N\u00e3o"
+            }
+          ],
+          "Fato Ocorrendo Neste Momento ?": [
+            {
+              "points": 78.5,
+              "value": "Sim"
+            }
+          ],
+          "Feridos Com Risco de Morte ?": [
+            {
+              "points": 81.4,
+              "value": "Sim"
+            }
+          ],
+          "Lei Maria da Penha ?": [
+            {
+              "points": 85.2,
+              "value": "N\u00e3o"
+            }
+          ],
+          "Risco De Tumulto ?": [
+            {
+              "points": 70.0,
+              "value": "N\u00e3o"
+            }
+          ],
+          "bairro": [
+            {
+              "points": 44.9395,
+              "value": "Jardim Maravilha"
+            }
+          ],
+          "bloco_ou_conjunto_df": [
+            {
+              "points": 35.1,
+              "value": "Bloco B"
+            }
+          ],
+          "complemento": [
+            {
+              "points": 29.937,
+              "value": "Apartamento 27"
+            }
+          ],
+          "descricao_breve": [
+            {
+              "points": 12.5,
+              "value": "Motoqueiro sofreu queda na BR-100, est\u00e1 consciente e respira, com dor intensa."
+            }
+          ],
+          "envolvimentos": {
+            "Pedro Paulo": {
+              "Solicitante": 0.92
+            },
+            "Vicente": {
+              "V\u00edtima": 0.88
+            }
+          },
+          "lote_df": [],
+          "municipio": [
+            {
+              "points": 44.9395,
+              "value": "Bras\u00edlia"
+            }
+          ],
+          "natureza_inicial": [
+            {
+              "points": 37.5,
+              "value": "Acidente de Tr\u00e2nsito Com V\u00edtima"
+            },
+            {
+              "points": 25.23,
+              "value": "Queda de Motocicleta"
+            }
+          ],
+          "nome_do_solicitante": [
+            {
+              "points": 34.2685,
+              "value": "Pedro Paulo"
+            }
+          ],
+          "numero": [
+            {
+              "points": 33.3295,
+              "value": "677"
+            }
+          ],
+          "outras_observacoes": [
+            {
+              "points": 12.5,
+              "value": "Capacete foi removido na queda."
+            }
+          ],
+          "ponto_de_referencia": [
+            {
+              "points": 30.4605,
+              "value": "Igreja S\u00e3o Miguel"
+            }
+          ],
+          "quadra_df": [
+            {
+              "points": 39.8,
+              "value": "706"
+            }
+          ],
+          "regiao_administrativa_df": [
+            {
+              "points": 42.0,
+              "value": "Plano Piloto"
+            }
+          ],
+          "rua_ou_logradouro": [
+            {
+              "points": 34.0105,
+              "value": "BR-100"
+            }
+          ],
+          "setor_ou_via_df": [
+            {
+              "points": 41.2,
+              "value": "Asa Norte"
+            }
+          ],
+          "transcricao": "Atendente: Corpo de Bombeiros, em que posso ajudar?\nSolicitante: Um motoqueiro caiu aqui na BR-100..."
+        }
+      },
+      "ScoredInferenceItem": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Valor extra\u00eddo ou classifica\u00e7\u00e3o sugerida."
+          },
+          "points": {
+            "type": "number",
+            "title": "Points",
+            "description": "Pontua\u00e7\u00e3o combinada (confian\u00e7a e posi\u00e7\u00e3o temporal na chamada)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "points"
+        ],
+        "title": "ScoredInferenceItem",
+        "description": "Item extra\u00eddo ou classificado com sua pontua\u00e7\u00e3o de confian\u00e7a/relev\u00e2ncia."
       },
       "ValidationError": {
         "properties": {

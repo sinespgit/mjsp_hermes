@@ -1,13 +1,174 @@
 from datetime import datetime
 import json
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 import db
 from util import summarize_context
 
 router = APIRouter()
+
+
+class ScoredInferenceItem(BaseModel):
+    """Item extraído ou classificado com sua pontuação de confiança/relevância."""
+
+    value: str = Field(..., description="Valor extraído ou classificação sugerida.")
+    points: float = Field(
+        ..., description="Pontuação combinada (confiança e posição temporal na chamada)."
+    )
+
+
+class InferenceResultsResponse(BaseModel):
+    """Schema de resposta consolidada para `/get_all_inference_results/`."""
+
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+        json_schema_extra={
+            "example": {
+                "rua_ou_logradouro": [{"value": "BR-100", "points": 34.0105}],
+                "numero": [{"value": "677", "points": 33.3295}],
+                "bairro": [{"value": "Jardim Maravilha", "points": 44.9395}],
+                "municipio": [{"value": "Brasília", "points": 44.9395}],
+                "complemento": [{"value": "Apartamento 27", "points": 29.937}],
+                "ponto_de_referencia": [{"value": "Igreja São Miguel", "points": 30.4605}],
+                "nome_do_solicitante": [{"value": "Pedro Paulo", "points": 34.2685}],
+                "setor_ou_via_df": [{"value": "Asa Norte", "points": 41.2}],
+                "quadra_df": [{"value": "706", "points": 39.8}],
+                "bloco_ou_conjunto_df": [{"value": "Bloco B", "points": 35.1}],
+                "lote_df": [],
+                "regiao_administrativa_df": [{"value": "Plano Piloto", "points": 42.0}],
+                "Fato Ocorrendo Neste Momento ?": [{"value": "Sim", "points": 78.5}],
+                "Autor Do Fato No Local ?": [{"value": "Não", "points": 65.0}],
+                "Autor Do Fato Armado ?": [{"value": "Não", "points": 72.1}],
+                "Feridos Com Risco de Morte ?": [{"value": "Sim", "points": 81.4}],
+                "Risco De Tumulto ?": [{"value": "Não", "points": 70.0}],
+                "Lei Maria da Penha ?": [{"value": "Não", "points": 85.2}],
+                "descricao_breve": [
+                    {
+                        "value": "Motoqueiro sofreu queda na BR-100, está consciente e respira, com dor intensa.",
+                        "points": 12.5,
+                    }
+                ],
+                "outras_observacoes": [
+                    {
+                        "value": "Capacete foi removido na queda.",
+                        "points": 12.5,
+                    }
+                ],
+                "natureza_inicial": [
+                    {"value": "Acidente de Trânsito Com Vítima", "points": 37.5},
+                    {"value": "Queda de Motocicleta", "points": 25.23},
+                ],
+                "envolvimentos": {
+                    "Pedro Paulo": {"Solicitante": 0.92},
+                    "Vicente": {"Vítima": 0.88},
+                },
+                "transcricao": "Atendente: Corpo de Bombeiros, em que posso ajudar?\nSolicitante: Um motoqueiro caiu aqui na BR-100...",
+            }
+        },
+    )
+
+    # Entidades de endereço e solicitante (NER)
+    rua_ou_logradouro: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Nome da rua, logradouro, avenida ou rodovia."
+    )
+    numero: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Número principal do endereço."
+    )
+    bairro: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Nome do bairro."
+    )
+    municipio: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Nome do município ou cidade."
+    )
+    complemento: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Complemento do endereço (ex.: apt 301, casa A)."
+    )
+    ponto_de_referencia: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Ponto de referência próximo ao local."
+    )
+    nome_do_solicitante: Optional[List[ScoredInferenceItem]] = Field(
+        default=None,
+        description="Nome do solicitante (ou pessoas identificadas na chamada como fallback).",
+    )
+    pessoa: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Nomes de pessoas mencionados na chamada."
+    )
+
+    # Entidades específicas de endereçamento do Distrito Federal (quando INCLUDE_DF_SCHEMA=True)
+    setor_ou_via_df: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Setor, Superquadra ou Via principal no DF."
+    )
+    quadra_df: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Número ou identificador da Quadra no DF."
+    )
+    bloco_ou_conjunto_df: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Letra ou número do Bloco ou Conjunto no DF."
+    )
+    lote_df: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Número do Lote no DF."
+    )
+    regiao_administrativa_df: Optional[List[ScoredInferenceItem]] = Field(
+        default=None, description="Região Administrativa no DF."
+    )
+
+    # Classificações booleanas de risco/contexto (NER)
+    fato_ocorrendo_neste_momento: Optional[List[ScoredInferenceItem]] = Field(
+        default=None,
+        alias="Fato Ocorrendo Neste Momento ?",
+        description="Indica se o fato relatado está ocorrendo no momento ('Sim' / 'Não').",
+    )
+    autor_do_fato_no_local: Optional[List[ScoredInferenceItem]] = Field(
+        default=None,
+        alias="Autor Do Fato No Local ?",
+        description="Indica se o autor do fato está no local ('Sim' / 'Não').",
+    )
+    autor_do_fato_armado: Optional[List[ScoredInferenceItem]] = Field(
+        default=None,
+        alias="Autor Do Fato Armado ?",
+        description="Indica se o autor do fato estava armado ('Sim' / 'Não').",
+    )
+    feridos_com_risco_de_morte: Optional[List[ScoredInferenceItem]] = Field(
+        default=None,
+        alias="Feridos Com Risco de Morte ?",
+        description="Indica se há feridos com risco de morte ('Sim' / 'Não').",
+    )
+    risco_de_tumulto: Optional[List[ScoredInferenceItem]] = Field(
+        default=None,
+        alias="Risco De Tumulto ?",
+        description="Indica se há risco de tumulto ('Sim' / 'Não').",
+    )
+    lei_maria_da_penha: Optional[List[ScoredInferenceItem]] = Field(
+        default=None,
+        alias="Lei Maria da Penha ?",
+        description="Indica se a ocorrência se enquadra na Lei Maria da Penha ('Sim' / 'Não').",
+    )
+
+    # Interpretação, classificação da ocorrência e transcrição
+    descricao_breve: List[ScoredInferenceItem] = Field(
+        default_factory=list,
+        description="Resumo factual telegráfico dos fatos relatados pelo solicitante.",
+    )
+    outras_observacoes: List[ScoredInferenceItem] = Field(
+        default_factory=list,
+        description="Dados factuais extras que não couberam na descrição breve.",
+    )
+    natureza_inicial: List[ScoredInferenceItem] = Field(
+        default_factory=list,
+        description="Lista ranqueada de naturezas prováveis/decisivas da ocorrência.",
+    )
+    envolvimentos: Dict[str, Dict[str, float]] = Field(
+        default_factory=dict,
+        description="Mapa de pessoa para papel na ocorrência e pontuação ponderada (ex.: {'João': {'Vítima': 0.85}}).",
+    )
+    transcricao: str = Field(
+        default="",
+        description="Transcrição completa da chamada concatenada em linhas.",
+    )
 
 
 def _to_float_timestamp(val) -> float:
@@ -63,10 +224,16 @@ def get_transcriptions(id_emergencia: int) -> dict:
     return {"transcripts": full_transcription}
 
 
-@router.get("/get_all_inference_results/", response_class=JSONResponse)
-def get_all_inference_results(id_emergencia: int) -> dict:
+@router.get(
+    "/get_all_inference_results/",
+    response_class=JSONResponse,
+    response_model=InferenceResultsResponse,
+)
+def get_all_inference_results(id_emergencia: int) -> InferenceResultsResponse:
     """
-    Get all inference results for a specific emergency.
+    Get all consolidated inference results (NER entities, risk classifications,
+    brief description, nature rankings, involvements, and full transcript) for a
+    specific emergency session.
     """
     with db.get_db_connection() as db_conn:
         with db_conn.cursor() as cursor:

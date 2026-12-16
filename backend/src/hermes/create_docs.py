@@ -7,10 +7,17 @@ from unittest.mock import MagicMock
 #os.environ["SQLITE_DB_PATH"] = ":memory:"
 os.environ["HERMES_API_KEY"] = "dummy_key"
 
-# 2. Mock out the monitors so they don't try to connect to Asterisk/Triton during import
+# 2. Mock out the monitors and db so they don't try to connect to Asterisk/Triton/MariaDB during import
+sys.modules["db"] = MagicMock()
 sys.modules["monitors"] = MagicMock()
 sys.modules["monitors.clusters_monitor"] = MagicMock()
 sys.modules["monitors.asterisk_monitor_dependent"] = MagicMock()
+for _opt_mod in ("soundfile", "librosa"):
+    if _opt_mod not in sys.modules:
+        try:
+            __import__(_opt_mod)
+        except ImportError:
+            sys.modules[_opt_mod] = MagicMock()
 
 # 3. Import your app (FastAPI will build the routes but won't start the server or lifespan)
 from start import app

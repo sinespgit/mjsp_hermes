@@ -10,7 +10,7 @@ Este repositório funciona como um monorepo que reúne as diferentes camadas do 
 
 ### Requisitos
 - Docker com NVIDIA Container Toolkit instalado;
-- GPU com 6GB ou mais de VRAM;
+- GPU com 16GB ou mais de VRAM;
 - Pelo menos 16GB de RAM;
 - Conexão com a internet (para baixar modelos);
 
