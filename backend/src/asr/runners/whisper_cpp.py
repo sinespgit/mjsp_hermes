@@ -1,7 +1,9 @@
 import os
 import re
 import requests
+import urllib3
 from time import time, sleep
+import sys
 
 from runners.asr_utils import (
     remove_duplicates_regex_simple,
@@ -20,7 +22,7 @@ curl http://127.0.0.1:8080/inference
 }
 '''
 
-def call_whispercpp_api(api_url, audio_path, model_name, timeout):
+def call_whispercpp_api(api_url, audio_path, model_name, timeout, verify=True):
     """
     Chama a API do Whisper CPP
     """
@@ -30,7 +32,9 @@ def call_whispercpp_api(api_url, audio_path, model_name, timeout):
     try:
         with open(audio_path, "rb") as f:
             files = {"file": (os.path.basename(audio_path), f, "audio/wav")}
-            response = requests.post(api_url, files=files, timeout=timeout)
+            if not verify:
+                print(f"Unsafe call to {api_url}", file=sys.stderr)
+            response = requests.post(api_url, files=files, timeout=timeout, verify=verify)
         total_inf_time = time() - inf_start
 
         if response.status_code == 200:
@@ -64,7 +68,7 @@ def call_whispercpp_api(api_url, audio_path, model_name, timeout):
     except Exception as e:
         print(f"Whisper CPP API Error: {e}")
         total_inf_time = time() - inf_start
-        return total_inf_time, inf_start, {"status_code": 500, "error": str(e)}
+        return total_inf_time, inf_start, {"status_code": 500, "error": str(e), "api_url": api_url}
 
 
 def whisper_cpp_caller_process(
@@ -79,8 +83,16 @@ def whisper_cpp_caller_process(
     assert server_ip is not None, "ASR_VLLM_HOST not found in environment variables"
     assert server_port is not None, "ASR_VLLM_PORT not found in environment variables"
 
-    api_url = f"http://{server_ip}:{server_port}/inference"
+    if not "https://" in server_ip:
+        api_url = f"http://{server_ip}:{server_port}/inference"
+    else:
+        api_url = f"{server_ip}:{server_port}/inference"
     print(f"Loaded Whisper CPP ASR worker! Targeting {api_url}")
+
+    enforce_secure = os.environ.get("ASR_VLLM_ENFORCE_SECURE", "True").lower() == "true"
+    if not enforce_secure:
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        print("Not enforcing safe requests on asr whispercpp host")
 
     while True:
         # Pega item da fila
@@ -109,7 +121,7 @@ def whisper_cpp_caller_process(
 
             # 2. Chama a função de requisição modularizada
             total_inf_time, inf_start, result = call_whispercpp_api(
-                api_url, audio_path, model_name, timeout
+                api_url, audio_path, model_name, timeout, verify=enforce_secure
             )
 
             if result.get("status_code") == 200 and "text" in result:
