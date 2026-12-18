@@ -40,7 +40,6 @@ services:
       additional_contexts:
         hermes_base: service:hermes-base
     volumes:
-      - ${LOCAL_SQL_DB_PATH}:/app/sqlite_data
       - ./src/init.sql:/init.sql
       - ./src/staging:/src/staging
       - ./.env:/.env
@@ -67,7 +66,6 @@ services:
         hermes_base: service:hermes-base
     volumes:
       - ${ASTERISK_RECORDINGS_PATH}:/asterisk_recordings
-      - ${LOCAL_SQL_DB_PATH}:/app/sqlite_data
       - hermes_audios_vol:/app/audios
       - ./src/init.sql:/init.sql
       - ./src/staging:/src/staging
@@ -133,7 +131,6 @@ services:
       - hermes-network
     volumes:
       - ${ASTERISK_RECORDINGS_PATH}:/asterisk_recordings
-      - ${LOCAL_SQL_DB_PATH}:/app/sqlite_data
       - hermes_audios_vol:/app/audios
       - ./logs/:/logs
       - hf_cache_vol:/tmp/hf_cache_dir
@@ -166,7 +163,6 @@ services:
     #ports:
     #  - "XXXX:XXXX"
     volumes:
-      - ${LOCAL_SQL_DB_PATH}:/app/sqlite_data
       - ./logs/:/logs
       - hf_cache_vol:/tmp/hf_cache_dir
       - ./datasets:/datasets
@@ -197,7 +193,6 @@ services:
     networks:
       - hermes-network
     volumes:
-      - ${LOCAL_SQL_DB_PATH}:/app/sqlite_data
       - hermes_audios_vol:/app/audios
       - ./logs/:/logs
       - hf_cache_vol:/tmp/hf_cache_dir
@@ -230,7 +225,6 @@ services:
     networks:
       - hermes-network
     volumes:
-      - ${LOCAL_SQL_DB_PATH}:/app/sqlite_data
       - ./logs/:/logs
       - hf_cache_vol:/tmp/hf_cache_dir
       - ./src/interpretation:/src
