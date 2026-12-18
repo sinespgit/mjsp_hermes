@@ -68,9 +68,23 @@ def plot_delays(
     palete = pallete_brasil
     fig, axes = plt.subplots(3, 1, figsize=(12, 10))
     ax = axes[0]
-    starts = emergency_audios["start_time"].to_list()
+    from test_utils.util import datetime_to_int
+
+    starts = emergency_audios["start_time"]
     start2 = min(starts)
-    end_abs = max(inferencia_df["horario_fim"].to_list()) - start2
+    end_audios = max(starts)
+    end_infers = max(inferencia_df["horario_fim"].to_list())
+    start_infers = min(inferencia_df["horario_fim"].to_list())
+    end_abs = end_infers - start2
+    if start2 - start_infers > 5000:
+        print("Audio start:", start2-start_infers)
+        print("Audio end:", end_audios-start_infers)
+        print("Inference start:", start_infers-start_infers)
+        print("Inference end:", end_infers-start_infers)
+        print("Inference duration:", end_infers - start_infers)
+
+        quit(1)
+        
 
     starts = [s - start2 for s in starts]
     # print("Audio starts:", starts)
@@ -235,11 +249,11 @@ def plot_delays(
         Line2D(
             [0],
             [0],
-            marker="o",
+            marker=".",
             color=c,
             label="RAM " + n,
             markerfacecolor=c,
-            markersize=12,
+            markersize=8,
             linestyle="--",
         )
         for n, c in hostname_to_c.items()
@@ -248,11 +262,11 @@ def plot_delays(
         Line2D(
             [0],
             [0],
-            marker="o",
+            marker=".",
             color=c,
             label="CPU " + n,
             markerfacecolor=c,
-            markersize=12,
+            markersize=8,
         )
         for n, c in hostname_to_c.items()
     ]

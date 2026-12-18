@@ -1,14 +1,21 @@
 import polars as pl
 import numpy as np
 
-from test_utils.util import datetime_to_int
+from test_utils.util import datetime_to_int, to_unix_timestamp
 
 
 def parse_emergencias(df: pl.DataFrame):
-    df = df.with_columns(end_time=datetime_to_int(df["end_time"].to_list()))
-    df = df.with_columns(start_time=datetime_to_int(df["start_time"].to_list()))
+    df = df.with_columns(end_time=datetime_to_int(df["end_time"].to_list(), f="%Y-%m-%dT%H:%M:%S.%f"))
+    df = df.with_columns(start_time=datetime_to_int(df["start_time"].to_list(), f="%Y-%m-%dT%H:%M:%S.%f"))
     df = df.filter(pl.col("end_time").is_not_nan())
     df = df.with_columns(duracao=df["end_time"] - df["start_time"])
+
+    return df
+
+
+def parse_audios(df: pl.DataFrame):
+    df = df.with_columns(start_time=datetime_to_int(df["start_time"].to_list(), f="%Y-%m-%dT%H:%M:%S.%f"))
+    df = df.sort('start_time')
 
     return df
 
@@ -20,17 +27,28 @@ def drop_invalid_emergencies(df: pl.DataFrame, valid_ids: list):
     return df
 
 
-def parse_transcricao(df: pl.DataFrame, audio_lens: dict):
+def parse_transcricao(df: pl.DataFrame, audio_lens: dict, shift_error=0.0):
     # id_emergencias = emergencias_df['id'].to_list()
     # duracaos = emergencias_df['duracao'].to_list()
     # duracao_dict = {x: y for x,y in zip(id_emergencias, duracaos)}
 
     # print(duracao_dict)
+    df = df.with_columns(start_time=datetime_to_int(df["start_time"].to_list(), f="%Y-%m-%dT%H:%M:%S.%f"))
 
     duracaos2 = np.array(
         [audio_lens[audio_id] for audio_id in df["audio_id"].to_list()]
     )
-    print(duracaos2)
+    #print(duracaos2)
+    first_audio = df.sort('start_time').rows(named=True)[0]
+    audio_start_time = first_audio['start_time']
+    transc_time = first_audio['horario_de_transcricao']
+    if abs(transc_time - audio_start_time) > 1000:
+        print("Shift detected between start_time and horario_de_transcricao:", transc_time - audio_start_time)
+        df = df.with_columns(start_time = df['start_time'] + shift_error)
+        first_audio = df.sort('start_time').rows(named=True)[0]
+        audio_start_time = first_audio['start_time']
+        transc_time = first_audio['horario_de_transcricao']
+        print("New first transcription delay:", transc_time - audio_start_time)
     df = df.with_columns(duracao_audio=duracaos2)
     return df
 
@@ -226,18 +244,22 @@ def hardware_usage(container_stats: pl.DataFrame, uses_interpreter_vm) -> pl.Dat
     return pl.DataFrame(lines)
 
 
-def parse_inferencia(df: pl.DataFrame, asr_df: pl.DataFrame):
+def parse_inferencia(df: pl.DataFrame, asr_df: pl.DataFrame, shift_error = 0.0):
     # df = df.with_columns(end_time = datetime_to_int(df['end_time'].to_list()))
     # df = df.with_columns(start_time = datetime_to_int(df['start_time'].to_list()))
     # df = df.filter(pl.col('end_time').is_not_nan())
+
+    first_context_time = min(df["horario_contexto"].to_list())
+
     new_lines = []
     for row in asr_df.rows(named=True):
+        asr_start = row["start_time"]
         new_lines.append(
             {
                 "id": None,
                 "id_emergencia": row["id_emergencia"],
-                "horario_contexto": row["start_time"],
-                "horario_fim": row["start_time"] + row["transcription_seconds"],
+                "horario_contexto": asr_start,
+                "horario_fim": asr_start + float(row["transcription_seconds"]),
                 "tipo_de_inferencia": "asr",
                 "resultado": row["part"],
                 "duracao_inferencia": row["transcription_seconds"],
@@ -248,7 +270,27 @@ def parse_inferencia(df: pl.DataFrame, asr_df: pl.DataFrame):
                 "input_audio_seconds": row["duracao_audio"],
             }
         )
+    
     asr_lines = pl.DataFrame(new_lines)
+
+    first_asr = asr_lines.sort('horario_contexto').rows(named=True)[0]
+    first_asr_time = first_asr['horario_contexto']
+    
+    first_infer = df.sort('horario_fim').rows(named=True)[0]
+    first_infer_time = first_infer['horario_fim']
+    
+    diff = first_asr_time - first_infer_time
+    if abs(diff) > 500:
+        print(first_asr)
+        print(first_infer)
+        print("Timeshift error in inference detected:", diff)
+        quit(1)
+    else:
+        print(first_asr)
+        print(first_infer)
+        print("Timeshift OK:", diff)
+
+    
     df = df.with_columns(input_audio_seconds=pl.lit(0.0))
     print(df.columns)
     print(asr_lines.columns)

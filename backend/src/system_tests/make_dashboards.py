@@ -21,6 +21,7 @@ from test_utils.util import get_hostname
 from test_utils.parsers import (
     parse_container_stats_df,
     parse_emergencias,
+    parse_audios,
     parse_inferencia,
     parse_transcricao,
     estatisticas_sobre_inferencia,
@@ -139,6 +140,7 @@ current_i = 0
 while current_i < len(test_dirs):
     test_path = test_dirs[current_i]
     test_configs = json.load(open(f"{test_path}/config.json", "r"))
+    print(test_path)
 
     backend_name = network_names["0.0.0.0"]
 
@@ -161,17 +163,27 @@ while current_i < len(test_dirs):
         dfs = {os.path.basename(p): pl.read_parquet(p) for p in df_paths}
 
         emergencias_df = parse_emergencias(dfs["emergencias_df.parquet"])
+        inicio_emergencias = min(emergencias_df["start_time"].to_list())
+        audios_df = parse_audios(dfs["audios_df.parquet"])
+        first_audio = audios_df.rows(named=True)[0]
+        first_audio_real_start = first_audio["start_time"] - first_audio["audio_length_seconds"]
+        timezone_shift_error_secs = inicio_emergencias - first_audio_real_start
+        print("timezone_shift_error_secs", timezone_shift_error_secs)
+        audios_df = audios_df.with_columns(
+            start_time=audios_df["start_time"] + timezone_shift_error_secs,
+        )
         # inicio_emergencias = min(emergencias_df["start_time"].to_list())
         # final_emergencias = max(emergencias_df["end_time"].to_list())
         n_calls = len(emergencias_df)
-        comprimento_total_audios = dfs["audios_df.parquet"][
+        comprimento_total_audios = audios_df[
             "audio_length_seconds"
         ].sum()
         audio_lens = {}
-        for row in dfs["audios_df.parquet"].rows(named=True):
+        for row in audios_df.rows(named=True):
             # print(row)
             audio_lens[row["id"]] = row["audio_length_seconds"]
-        transcricao_df = parse_transcricao(dfs["transcricao_df.parquet"], audio_lens)
+        transcricao_df = parse_transcricao(dfs["transcricao_df.parquet"], 
+            audio_lens, shift_error=timezone_shift_error_secs)
         transcricao_df = transcricao_df.with_columns(
             speed_up=transcricao_df["duracao_audio"]
             / transcricao_df["transcription_seconds"]
@@ -190,7 +202,7 @@ while current_i < len(test_dirs):
         final_stats["tempo_transcricao_total"] = transcricao_tempo_total
         final_stats["velocidade_de_transcricao"] = speed_up_total
 
-        inferencia_df = parse_inferencia(dfs["inferencia_df.parquet"], transcricao_df)
+        inferencia_df = parse_inferencia(dfs["inferencia_df.parquet"], transcricao_df, shift_error = timezone_shift_error_secs)
         inferencia_stats = estatisticas_sobre_inferencia(inferencia_df, n_calls)
         del dfs["inferencia_df.parquet"]
 
@@ -199,6 +211,7 @@ while current_i < len(test_dirs):
         }
 
         emergency_stats = []
+        inferencia_df = inferencia_df.with_columns(full_delay = inferencia_df["horario_fim"] - inferencia_df["horario_contexto"])
         for id_m, infers in inferencia_df.group_by("id_emergencia"):
             audios_len = infers["input_audio_seconds"].sum()
             tokens_in = infers["input_tokens"].sum()
@@ -222,8 +235,9 @@ while current_i < len(test_dirs):
             infer_hs_envolv.sort()
 
             seconds_per_infer = {}
+            
             for inf_type, inf_rows in infers.group_by("tipo_de_inferencia"):
-                seconds_per_infer[inf_type[0]] = inf_rows["duracao_inferencia"].sum()
+                seconds_per_infer[inf_type[0]] = inf_rows["full_delay"].sum()
             if len(infer_hs_envolv) > 0:
                 last_envolv_context = infer_hs_envolv[-1][0]
                 if last_envolv_context < last_asr_context:
@@ -271,7 +285,7 @@ while current_i < len(test_dirs):
                 "comprimento_total_audios": audios_len,
                 "tokens_in": tokens_in,
                 "tokens_out": tokens_out,
-                "rtf_avg": rtf_avg,
+                "rtf_avg": rtf_avg#max(infer_rtf_1, infer_rtf_2),
             }
 
             for inf_name, delay_sum in delay_sums.items():
@@ -298,6 +312,14 @@ while current_i < len(test_dirs):
 
         mean_rtf = np.mean(rtfs)
         p95_rtf = np.percentile(rtfs, 95)
+
+        print("real_time_factor_ner")
+        print(emergency_stats_df["real_time_factor_ner"].describe())
+        print("rtf_avg")
+        print(emergency_stats_df["rtf_avg"].describe())
+
+        '''if "128" in test_path:
+            quit(1)'''
 
         final_stats["rtf_medio"] = mean_rtf
         final_stats["rtf_p95"] = p95_rtf
@@ -379,7 +401,11 @@ while current_i < len(test_dirs):
             container_stats = container_stats.with_columns(
                 timestamp=pl.col("ReadingID") * interval + final_stats["inicio"]
             )
-            if any([uses_asr_vm, uses_interpret_vm, uses_ner_vm]):
+            if (
+                any([uses_asr_vm, uses_interpret_vm, uses_ner_vm])
+                and inference_server_stats is not None
+                and not inference_server_stats.is_empty()
+            ):
                 container_stats = pl.concat(
                     [container_stats, inference_server_stats], how="align"
                 )
@@ -522,7 +548,7 @@ while current_i < len(test_dirs):
             dfs["inferencia_df.parquet"],
             final_stats["inicio"],
             dfs["hardware_timeline_df"],
-            dfs["raw_emergency_audios.parquet"],
+            audios_df,
         )
 
         # comparison_df = pl.read_csv(f'{test_path}/semantic_performance-complete.tsv', separator='\t')
